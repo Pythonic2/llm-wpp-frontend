@@ -18,17 +18,18 @@ function renderPage(path: string, element: React.ReactNode) {
 }
 
 describe("Cadastro e confirmação de assinatura", () => {
-  const prices = { first_company_price: "249.90", extra_company_price: "199.90", extra_number_price: "30.00", included_numbers: 2, included_business_units: 2 };
+  const prices = { first_company_price: "149.90", extra_company_price: "89.90", extra_number_price: "29.90", included_numbers: 1, included_business_units: 1, provider_name: "Mercado Pago", test_mode: true };
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear();
     vi.mocked(http.get).mockImplementation(async () => ({ data: prices }));
   });
   afterEach(cleanup);
 
-  it("mostra o preço mensal e os dois números antes do cadastro", async () => {
+  it("mostra os preços e o número incluído antes do cadastro", async () => {
     renderPage("/", <LandingPage />);
-    expect(await screen.findByText(/R\$ 249,90/)).toBeInTheDocument();
-    expect(screen.getByText(/até 2 unidades de negócio e 2 números/)).toBeInTheDocument();
+    expect(await screen.findByText(/R\$ 149,90/)).toBeInTheDocument();
+    expect(screen.getByText(/Uma empresa com 1 negócio e 1 número de WhatsApp/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 89,90\/mês; cada número extra custa/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Criar minha conta" })).toHaveAttribute("href", "/signup");
   });
 
@@ -36,19 +37,19 @@ describe("Cadastro e confirmação de assinatura", () => {
     vi.mocked(http.get).mockResolvedValue({ data: { ...prices, first_company_price: "279.90" } });
     renderPage("/", <LandingPage />);
     expect(await screen.findByText(/R\$ 279,90/)).toBeInTheDocument();
-    expect(screen.queryByText(/R\$ 249,90/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/R\$ 149,90/)).not.toBeInTheDocument();
   });
 
   it("mantém o checkout pendente sem liberar o CRM pelo retorno do navegador", async () => {
-    vi.mocked(http.get).mockResolvedValue({ data: { status: "pending", kind: "first_company", amount: "249.90", checkout_url: "https://asaas.com/checkoutSession/show?id=example", can_login: false } });
+    vi.mocked(http.get).mockResolvedValue({ data: { status: "pending", kind: "first_company", amount: "149.90", checkout_url: "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=example", can_login: false } });
     renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
     expect(await screen.findByText("Aguardando pagamento")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Acessar o Gest Tech" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ir para o pagamento seguro" })).toHaveAttribute("href", "https://asaas.com/checkoutSession/show?id=example");
+    expect(screen.getByRole("link", { name: "Ir para o pagamento seguro" })).toHaveAttribute("href", "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=example");
   });
 
   it("mantém pagamento confirmado sem acesso até confirmar o e-mail", async () => {
-    vi.mocked(http.get).mockResolvedValue({ data: { status: "paid", kind: "first_company", amount: "249.90", checkout_url: "", can_login: false, email_verified: false } });
+    vi.mocked(http.get).mockResolvedValue({ data: { status: "paid", kind: "first_company", amount: "149.90", checkout_url: "", can_login: false, email_verified: false } });
     renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
     expect(await screen.findByText(/confirme o link enviado ao seu e-mail/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Acessar o Gest Tech" })).not.toBeInTheDocument();
@@ -63,21 +64,17 @@ describe("Cadastro e confirmação de assinatura", () => {
   });
 
   it("expõe erro de cadastro sem inventar pagamento confirmado", async () => {
-    vi.mocked(http.post).mockRejectedValue(new Error("Documento inválido"));
+    vi.mocked(http.post).mockRejectedValue(new Error("Falha simulada"));
     renderPage("/signup", <SignupPage />);
-    await screen.findByText(/R\$ 249,90/);
+    await screen.findByText(/R\$ 149,90/);
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "maria@example.com" } });
     fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "SenhaSegura123!" } });
     fireEvent.change(screen.getByLabelText("Nome da empresa ou negócio"), { target: { value: "Ateliê" } });
-    const values: Record<string, string> = {
-      "Nome completo ou razão social": "Maria da Silva", "CPF ou CNPJ": "52998224725",
-      "Celular com DDD": "11999990000", "CEP": "01310000", "Rua ou avenida": "Av. Paulista",
-      "Número": "100", "Bairro": "Bela Vista", "Cidade": "São Paulo", "UF": "SP",
-    };
-    for (const [label, value] of Object.entries(values)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.change(screen.getByLabelText("Nome completo ou razão social"), { target: { value: "Maria da Silva" } });
+    expect(screen.queryByLabelText("CPF ou CNPJ")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continuar para pagamento" }));
     await waitFor(() => expect(http.post).toHaveBeenCalledOnce());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Documento inválido");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falha simulada");
   });
 
   it("pede e-mail de cobrança para uma conta legada e envia no checkout", async () => {
