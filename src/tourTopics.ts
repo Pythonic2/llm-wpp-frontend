@@ -28,7 +28,7 @@ export const tourTopics: TourTopic[] = [
     id: "inbox", title: "Caixa de entrada", path: "/inbox", access: "all",
     summary: "Leia conversas, responda pelo WhatsApp e acompanhe a IA.",
     steps: [
-      { title: "Encontrar uma conversa", description: "A lista à esquerda reúne os atendimentos da empresa ou unidade selecionada.", items: [["Busca", "Procura por nome, telefone ou WhatsApp ID."], ["Filtros", "Limitam por status, IA/pessoa, responsável e número."], ["Ocultar encerradas", "Retira conversas finalizadas da lista sem apagá-las."]] },
+      { title: "Encontrar uma conversa", description: "A lista à esquerda reúne os atendimentos da empresa selecionada.", items: [["Busca", "Procura por nome, telefone ou WhatsApp ID."], ["Filtros", "Limitam por status, IA/pessoa, responsável e número."], ["Ocultar encerradas", "Retira conversas finalizadas da lista sem apagá-las."]] },
       { title: "Enviar e acompanhar", description: "A mensagem aparece na conversa assim que você envia; aguarde a confirmação antes de considerar o envio concluído.", items: [["Escreva uma mensagem", "Digite uma resposta; Enter envia e Shift+Enter cria uma linha."], ["Enviando, pendente e enviada", "Estados diferentes: a Meta ainda pode rejeitar uma tentativa pendente."], ["Templates aprovados", "Consulta mensagens prontas da Meta para casos permitidos; abrir a lista não envia nada."]] },
       { title: "Detalhes e responsabilidade", description: "O painel do contato concentra decisões de atendimento.", items: [["Responsável", "Atribui a conversa a alguém da equipe."], ["Pausar ou reativar IA", "Define se a IA pode responder automaticamente nessa conversa."], ["Encerrar conversa", "Finaliza o atendimento; pode ser reaberto depois."], ["Análise comercial", "Mostra sinais, objeções e sugestão da IA; confira com a conversa antes de agir."]] },
     ],
@@ -53,9 +53,9 @@ export const tourTopics: TourTopic[] = [
     id: "numbers", title: "WhatsApp", path: "/numbers", access: "all",
     summary: "Consulte os números conectados e a disponibilidade do atendimento.",
     steps: [
-      { title: "Conexão", description: "Cada número fica ligado a uma unidade específica. Selecione a atividade antes de concluir a conexão pela Meta.", items: [["Status da conexão", "Indica se o número está pronto para enviar e receber mensagens."], ["Número exibido", "Identifica o canal usado nas conversas."], ["Conectar pela Meta", "Administradores seguem o fluxo oficial de autorização para adicionar um número."]] },
-      { title: "Operação", description: "Revise a configuração antes de ativar a IA no canal.", items: [["Ativo", "Define se o número pode ser usado pela operação."], ["IA ativada", "Permite respostas automáticas quando a conversa não está pausada."], ["Unidade de negócio", "Separa atendimento e conhecimento por atividade da empresa."]] },
-      { title: "Vagas e contratação", description: "A unidade padrão tem uma vaga. Cada unidade adicional paga inclui outra vaga; números além da primeira vaga da unidade exigem assinatura própria de R$ 29,90/mês.", items: [["Escolher unidade", "Ao contratar uma vaga extra, indique a unidade que vai utilizá-la. A vaga não é transferida automaticamente."], ["Após pagar", "A vaga aparece quando o Mercado Pago confirma o pagamento; então conecte o número à mesma unidade."], ["Sem vaga", "O servidor bloqueia conexão, ativação ou mudança para uma unidade sem capacidade disponível."]] },
+      { title: "Conexão", description: "O número de WhatsApp atende esta empresa. Para usar outro número ou segmento, crie outra empresa.", items: [["Status da conexão", "Indica se o número está pronto para enviar e receber mensagens."], ["Número exibido", "Identifica o canal usado nas conversas."], ["Conectar pela Meta", "Administradores seguem a autorização oficial para conectar o número desta empresa."]] },
+      { title: "Operação", description: "Revise a configuração antes de ativar a IA no canal.", items: [["Ativo", "Define se o número pode ser usado pela operação."], ["IA ativada", "Permite respostas automáticas quando a conversa não está pausada."], ["Empresa", "As conversas e os conteúdos deste número pertencem ao espaço de trabalho atual."]] },
+      { title: "Outro número ou segmento", description: "Uma empresa adicional custa R$ 89,90/mês e inclui seu próprio número de WhatsApp.", items: [["Adicionar empresa", "Use o menu da empresa ou Configurações para abrir a contratação."], ["Após pagar", "A nova empresa aparece na lista depois da confirmação do Mercado Pago."], ["Conteúdo separado", "Cadastre documentos e mídias do novo segmento somente no novo espaço."]] },
     ],
   },
   {
@@ -71,7 +71,7 @@ export const tourTopics: TourTopic[] = [
     id: "catalog", title: "Catálogo", path: "/catalog", access: "manager",
     summary: "Cadastre produtos e serviços usados pela equipe e pela IA.",
     steps: [
-      { title: "Organização", description: "Categorias ajudam a localizar os itens da empresa.", items: [["Categoria", "Agrupa produtos e serviços semelhantes."], ["Unidade", "Associa o item à atividade correspondente, quando aplicável."], ["Ativo", "Controla se o item aparece para novas operações."]] },
+      { title: "Organização", description: "Categorias ajudam a localizar os itens desta empresa.", items: [["Categoria", "Agrupa produtos e serviços semelhantes."], ["Empresa", "Os itens cadastrados pertencem ao espaço de trabalho atual."], ["Ativo", "Controla se o item aparece para novas operações."]] },
       { title: "Valores", description: "Use informações atuais para evitar promessas incorretas.", items: [["Preço de venda", "Valor de referência para a equipe."], ["Preço promocional", "Condição alternativa quando cadastrada."], ["Custo", "Usado nas estimativas de resultado, quando informado."]] },
     ],
   },
@@ -79,7 +79,7 @@ export const tourTopics: TourTopic[] = [
     id: "finance", title: "Financeiro", path: "/finance", access: "manager",
     summary: "Analise vendas confirmadas, pagamentos e estimativas do período.",
     steps: [
-      { title: "Filtros", description: "Mude o recorte sem alterar os lançamentos.", items: [["De / Até", "Selecionam o intervalo de datas."], ["Unidade e responsável", "Limitam os resultados ao negócio ou atendente escolhido."], ["Exportar CSV", "Baixa o agrupamento selecionado para análise externa."]] },
+      { title: "Filtros", description: "Mude o recorte sem alterar os lançamentos.", items: [["De / Até", "Selecionam o intervalo de datas."], ["Responsável", "Limita os resultados ao atendente escolhido."], ["Exportar CSV", "Baixa o agrupamento selecionado para análise externa."]] },
       { title: "Indicadores", description: "O painel diferencia receita registrada de dinheiro recebido.", items: [["Faturamento", "Soma das vendas confirmadas no recorte."], ["Recebido líquido", "Recebimentos menos reembolsos registrados."], ["Resultado estimado", "Depende de custos, taxas, impostos e despesas informados; não substitui contabilidade."]] },
     ],
   },
@@ -87,7 +87,7 @@ export const tourTopics: TourTopic[] = [
     id: "knowledge", title: "Conhecimento", path: "/knowledge", access: "manager",
     summary: "Mantenha os documentos que a IA pode consultar ao responder.",
     steps: [
-      { title: "Bases e documentos", description: "Separe assuntos e revise a origem das respostas.", items: [["Base de conhecimento", "Agrupa documentos relacionados."], ["Documentos", "Arquivos enviados para processamento e busca."], ["Compartilhamento", "Controla a disponibilidade do documento para unidades autorizadas."]] },
+      { title: "Bases e documentos", description: "Separe assuntos e revise a origem das respostas.", items: [["Base de conhecimento", "Agrupa documentos relacionados."], ["Documentos", "Arquivos enviados para processamento e busca."], ["Escopo", "Os documentos desta empresa orientam apenas o atendimento deste espaço."]] },
       { title: "Processamento", description: "A IA só pode usar conteúdo após o processamento.", items: [["Estado", "Mostra se o documento está processando, pronto ou falhou."], ["Reprocessar", "Tenta novamente um documento com falha."], ["Atualização", "Substitua conteúdo desatualizado antes de confiar nas respostas."]] },
     ],
   },
@@ -109,11 +109,10 @@ export const tourTopics: TourTopic[] = [
   },
   {
     id: "settings", title: "Configurações", path: "/settings", access: "manager",
-    summary: "Ajuste empresa, unidades, IA e integrações sem expor credenciais.",
+    summary: "Ajuste a empresa, a IA e as integrações sem expor credenciais.",
     steps: [
-      { title: "Empresa e unidades", description: "A unidade separa atendimento, números e conhecimento por atividade.", items: [["Unidade padrão", "Atividade usada quando nenhuma outra é escolhida."], ["Instruções da unidade", "Complementam ou substituem as instruções gerais da IA."], ["Perfil comercial", "Abre as configurações de preços, custos e regras comerciais."]] },
-      { title: "Adicionar unidade", description: "Na seção Negócios e números, o proprietário clica em Adicionar unidade, informa o nome e segue para o Mercado Pago. A unidade só aparece após confirmação do pagamento.", items: [["Preço", "R$ 89,90 por mês para cada unidade adicional nesta empresa."], ["Número incluído", "A nova unidade recebe uma vaga de WhatsApp. Conecte o número na página WhatsApp e selecione essa unidade."], ["Unidade inativa", "Desativar não cancela a assinatura nem libera uma vaga para outra unidade; gerencie a renovação em Assinaturas."]] },
-      { title: "Mover um número", description: "Use o seletor de atividade no cartão do número para mudar seu vínculo. Confira antes se a unidade de destino tem uma vaga disponível.", items: [["Origem", "O histórico anterior permanece ligado à atividade original."], ["Destino", "Novas conversas passam a usar a atividade escolhida."], ["Limite", "A mudança é recusada se a unidade de destino não tem vaga paga livre."]] },
+      { title: "Empresa e espaço", description: "Cada empresa reúne o seu atendimento, número e conhecimento em um espaço separado.", items: [["Empresa ativa", "Mostra o espaço no qual você está trabalhando."], ["Adicionar empresa", "O proprietário contrata outro espaço para um segmento ou número diferente."], ["Perfil comercial", "Abre as configurações de preços, custos e regras comerciais."]] },
+      { title: "Adicionar empresa", description: "Em Configurações, o proprietário abre Adicionar empresa, informa o nome e segue para o Mercado Pago. O novo espaço aparece após o pagamento.", items: [["Preço", "R$ 89,90 por mês para cada empresa adicional."], ["Número incluído", "Cada nova empresa inclui um número de WhatsApp."], ["Dados separados", "Contatos, mídias e documentos da nova empresa não se misturam com os deste espaço."]] },
       { title: "IA e automação", description: "Teste mudanças antes de usá-las no atendimento.", items: [["Instruções de atendimento", "Definem tom, objetivos e limites da IA para esta empresa."], ["Pergunta de teste", "Gera uma prévia sem enviar mensagem pelo WhatsApp."], ["Follow-up automático", "Exige consentimento do contato e respeita limites de horário e frequência."]] },
       { title: "Integrações e consumo", description: "Indicadores ajudam a verificar disponibilidade e uso.", items: [["WhatsApp e Gemini", "Mostram se as integrações estão configuradas, sem revelar tokens."], ["Uso da IA", "Exibe chamadas, tokens e custo estimado no período."], ["Webhook da Meta", "URL pública para receber eventos; token e segredo ficam no servidor."]] },
     ],
@@ -130,14 +129,14 @@ export const tourTopics: TourTopic[] = [
     summary: "Consulte recorrências e o período pago de cada assinatura.",
     steps: [
       { title: "Cobrança", description: "Apenas o proprietário pode administrar suas assinaturas.", items: [["Estado", "Mostra se a assinatura está ativa ou com renovação encerrada."], ["Acesso pago até", "Data informada pelo provedor para o fim do período pago."], ["Encerrar renovação", "Exige confirmação; não apaga vendas ou atendimentos da empresa."]] },
-      { title: "Entender as três cobranças", description: "Cada recurso tem sua própria assinatura mensal no Mercado Pago.", items: [["Plano inicial", "R$ 149,90 por mês: empresa, unidade padrão e uma vaga de WhatsApp."], ["Unidade adicional", "R$ 89,90 por mês: mais uma atividade na mesma empresa com uma vaga incluída."], ["Número extra", "R$ 29,90 por mês: mais uma vaga vinculada à unidade escolhida."]] },
+      { title: "Entender a cobrança", description: "Cada empresa tem sua própria assinatura mensal no Mercado Pago.", items: [["Plano inicial", "R$ 149,90 por mês pela primeira empresa e seu número de WhatsApp."], ["Empresa adicional", "R$ 89,90 por mês por novo espaço, com um número incluído."], ["Confirmação", "O novo espaço é liberado depois que o Mercado Pago confirma o pagamento."]] },
     ],
   },
   {
     id: "new-company", title: "Adicionar empresa", path: "/companies/new", access: "owner",
     summary: "Crie outro espaço com dados e atendimento separados.",
     steps: [
-      { title: "Novo espaço", description: "A contratação só começa após você confirmar os dados e seguir para o pagamento.", items: [["Nome da empresa", "Identifica o novo espaço de trabalho."], ["Dados de cobrança", "Informações exigidas pelo provedor quando ainda não estão cadastradas."], ["Vagas de WhatsApp", "Capacidade adicional pode ser contratada separadamente."]] },
+      { title: "Novo espaço", description: "A contratação só começa após você confirmar os dados e seguir para o pagamento.", items: [["Nome da empresa", "Identifica o novo espaço de trabalho."], ["Dados de cobrança", "Informações exigidas pelo provedor quando ainda não estão cadastradas."], ["WhatsApp", "A nova empresa inclui um número para atender seu próprio segmento."]] },
     ],
   },
 ];

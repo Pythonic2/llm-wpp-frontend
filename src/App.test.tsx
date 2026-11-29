@@ -774,7 +774,7 @@ describe("Gest Tech protected app", () => {
       ...input,
       created_at: "2026-01-01T12:00:00Z",
     }));
-    vi.mocked(api.listNumbers).mockResolvedValue({
+    vi.mocked(api.listNumbers).mockResolvedValueOnce({ count: 0, next: null, previous: null, results: [] }).mockResolvedValue({
       count: 1,
       next: null,
       previous: null,
@@ -812,6 +812,9 @@ describe("Gest Tech protected app", () => {
       is_active: true,
     }));
 
+    expect(await screen.findByRole("button", { name: "Detalhes e editar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cadastro manual/ })).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole("button", { name: "Detalhes e editar" }));
     expect(await screen.findByRole("heading", { name: "Detalhes do número" })).toBeInTheDocument();
     await waitFor(() => expect(api.getNumber).toHaveBeenCalledWith(company.id, 3));
@@ -829,6 +832,15 @@ describe("Gest Tech protected app", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir +5511999999999" }));
     fireEvent.click(screen.getByRole("button", { name: "Excluir número" }));
     await waitFor(() => expect(api.deleteNumber).toHaveBeenCalledWith(company.id, 3));
+  });
+
+  it("orients uploads by company and removes the activity selector", async () => {
+    renderApp("/knowledge");
+    expect(await screen.findByRole("note")).toHaveTextContent("Misturar negócios diferentes no mesmo número pode confundir a IA");
+    expect(screen.queryByRole("combobox", { name: "Atividade em uso" })).not.toBeInTheDocument();
+    cleanup();
+    renderApp("/media");
+    expect(await screen.findByRole("note")).toHaveTextContent("contrate uma nova empresa");
   });
 
   it("routes expired sessions to login", async () => {
