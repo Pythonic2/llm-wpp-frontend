@@ -53,8 +53,9 @@ export const tourTopics: TourTopic[] = [
     id: "numbers", title: "WhatsApp", path: "/numbers", access: "all",
     summary: "Consulte os números conectados e a disponibilidade do atendimento.",
     steps: [
-      { title: "Conexão", description: "Cada número pertence à empresa e pode estar associado a uma unidade de negócio.", items: [["Status da conexão", "Indica se o número está pronto para enviar e receber mensagens."], ["Número exibido", "Identifica o canal usado nas conversas."], ["Conectar pela Meta", "Administradores seguem o fluxo oficial de autorização para adicionar um número."]] },
+      { title: "Conexão", description: "Cada número fica ligado a uma unidade específica. Selecione a atividade antes de concluir a conexão pela Meta.", items: [["Status da conexão", "Indica se o número está pronto para enviar e receber mensagens."], ["Número exibido", "Identifica o canal usado nas conversas."], ["Conectar pela Meta", "Administradores seguem o fluxo oficial de autorização para adicionar um número."]] },
       { title: "Operação", description: "Revise a configuração antes de ativar a IA no canal.", items: [["Ativo", "Define se o número pode ser usado pela operação."], ["IA ativada", "Permite respostas automáticas quando a conversa não está pausada."], ["Unidade de negócio", "Separa atendimento e conhecimento por atividade da empresa."]] },
+      { title: "Vagas e contratação", description: "A unidade padrão tem uma vaga. Cada unidade adicional paga inclui outra vaga; números além da primeira vaga da unidade exigem assinatura própria de R$ 29,90/mês.", items: [["Escolher unidade", "Ao contratar uma vaga extra, indique a unidade que vai utilizá-la. A vaga não é transferida automaticamente."], ["Após pagar", "A vaga aparece quando o Mercado Pago confirma o pagamento; então conecte o número à mesma unidade."], ["Sem vaga", "O servidor bloqueia conexão, ativação ou mudança para uma unidade sem capacidade disponível."]] },
     ],
   },
   {
@@ -111,6 +112,8 @@ export const tourTopics: TourTopic[] = [
     summary: "Ajuste empresa, unidades, IA e integrações sem expor credenciais.",
     steps: [
       { title: "Empresa e unidades", description: "A unidade separa atendimento, números e conhecimento por atividade.", items: [["Unidade padrão", "Atividade usada quando nenhuma outra é escolhida."], ["Instruções da unidade", "Complementam ou substituem as instruções gerais da IA."], ["Perfil comercial", "Abre as configurações de preços, custos e regras comerciais."]] },
+      { title: "Adicionar unidade", description: "Na seção Negócios e números, o proprietário clica em Adicionar unidade, informa o nome e segue para o Mercado Pago. A unidade só aparece após confirmação do pagamento.", items: [["Preço", "R$ 89,90 por mês para cada unidade adicional nesta empresa."], ["Número incluído", "A nova unidade recebe uma vaga de WhatsApp. Conecte o número na página WhatsApp e selecione essa unidade."], ["Unidade inativa", "Desativar não cancela a assinatura nem libera uma vaga para outra unidade; gerencie a renovação em Assinaturas."]] },
+      { title: "Mover um número", description: "Use o seletor de atividade no cartão do número para mudar seu vínculo. Confira antes se a unidade de destino tem uma vaga disponível.", items: [["Origem", "O histórico anterior permanece ligado à atividade original."], ["Destino", "Novas conversas passam a usar a atividade escolhida."], ["Limite", "A mudança é recusada se a unidade de destino não tem vaga paga livre."]] },
       { title: "IA e automação", description: "Teste mudanças antes de usá-las no atendimento.", items: [["Instruções de atendimento", "Definem tom, objetivos e limites da IA para esta empresa."], ["Pergunta de teste", "Gera uma prévia sem enviar mensagem pelo WhatsApp."], ["Follow-up automático", "Exige consentimento do contato e respeita limites de horário e frequência."]] },
       { title: "Integrações e consumo", description: "Indicadores ajudam a verificar disponibilidade e uso.", items: [["WhatsApp e Gemini", "Mostram se as integrações estão configuradas, sem revelar tokens."], ["Uso da IA", "Exibe chamadas, tokens e custo estimado no período."], ["Webhook da Meta", "URL pública para receber eventos; token e segredo ficam no servidor."]] },
     ],
@@ -127,6 +130,7 @@ export const tourTopics: TourTopic[] = [
     summary: "Consulte recorrências e o período pago de cada assinatura.",
     steps: [
       { title: "Cobrança", description: "Apenas o proprietário pode administrar suas assinaturas.", items: [["Estado", "Mostra se a assinatura está ativa ou com renovação encerrada."], ["Acesso pago até", "Data informada pelo provedor para o fim do período pago."], ["Encerrar renovação", "Exige confirmação; não apaga vendas ou atendimentos da empresa."]] },
+      { title: "Entender as três cobranças", description: "Cada recurso tem sua própria assinatura mensal no Mercado Pago.", items: [["Plano inicial", "R$ 149,90 por mês: empresa, unidade padrão e uma vaga de WhatsApp."], ["Unidade adicional", "R$ 89,90 por mês: mais uma atividade na mesma empresa com uma vaga incluída."], ["Número extra", "R$ 29,90 por mês: mais uma vaga vinculada à unidade escolhida."]] },
     ],
   },
   {

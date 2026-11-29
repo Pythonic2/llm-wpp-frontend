@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AddCompanyPage, CheckoutStatusPage, LandingPage, SignupPage, VerifyEmailPage } from "./Billing";
+import { AddCompanyPage, CheckoutStatusPage, ExtraNumberPurchase, ExtraUnitPurchase, LandingPage, SignupPage, VerifyEmailPage } from "./Billing";
 import { http } from "./api";
 
 vi.mock("./api", () => ({
@@ -18,7 +18,7 @@ function renderPage(path: string, element: React.ReactNode) {
 }
 
 describe("Cadastro e confirmação de assinatura", () => {
-  const prices = { first_company_price: "149.90", extra_company_price: "89.90", extra_number_price: "29.90", included_numbers: 1, included_business_units: 1, provider_name: "Mercado Pago", test_mode: true };
+  const prices = { first_company_price: "149.90", extra_company_price: "89.90", extra_unit_price: "89.90", extra_number_price: "29.90", included_numbers: 1, included_business_units: 1, provider_name: "Mercado Pago", test_mode: true, checkout_enabled: true };
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear();
     vi.mocked(http.get).mockImplementation(async () => ({ data: prices }));
@@ -29,7 +29,7 @@ describe("Cadastro e confirmação de assinatura", () => {
     renderPage("/", <LandingPage />);
     expect(await screen.findByText(/R\$ 149,90/)).toBeInTheDocument();
     expect(screen.getByText(/Uma empresa com 1 negócio e 1 número de WhatsApp/)).toBeInTheDocument();
-    expect(screen.getByText(/R\$ 89,90\/mês; cada número extra custa/)).toBeInTheDocument();
+    expect(screen.getByText(/Cada unidade adicional com um número custa R\$ 89,90\/mês; cada número extra custa/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Criar minha conta" })).toHaveAttribute("href", "/signup");
   });
 
@@ -89,6 +89,40 @@ describe("Cadastro e confirmação de assinatura", () => {
       "/billing/extra-company/",
       { company_name: "Empresa extra", billing_email: "cobranca@example.com" },
       expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }),
+    ));
+  });
+
+  it("inicia compra de unidade dentro da empresa, sem criá-la antecipadamente", async () => {
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url === "/billing/profile/status/" ? { configured: true, email_required: false } : url === "/public/prices/" ? prices : { can_purchase: true, extra_unit_price: "89.90", extra_number_price: "29.90" } }));
+    vi.mocked(http.post).mockRejectedValue(new Error("Pagamento indisponível"));
+    renderPage("/settings", <ExtraUnitPurchase companyId="empresa-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Adicionar unidade/ }));
+    fireEvent.change(screen.getByLabelText("Nome da nova unidade"), { target: { value: "Eventos" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar para pagamento" }));
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(
+      "/companies/empresa-1/billing/extra-unit/",
+      { name: "Eventos" }, expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }),
+    ));
+  });
+
+  it("informa que compras de teste estão bloqueadas no site público", async () => {
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url === "/billing/profile/status/" ? { configured: true, email_required: false } : url === "/public/prices/" ? { ...prices, checkout_enabled: false } : { can_purchase: true, extra_unit_price: "89.90", extra_number_price: "29.90" } }));
+    renderPage("/settings", <ExtraUnitPurchase companyId="empresa-1" />);
+    expect(await screen.findByRole("button", { name: /Adicionar unidade/ })).toBeDisabled();
+    expect(screen.getByText(/A contratação de teste está indisponível neste site público/)).toBeInTheDocument();
+  });
+
+  it("exige escolher a unidade na compra de número adicional", async () => {
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url === "/billing/profile/status/" ? { configured: true, email_required: false } : url === "/public/prices/" ? prices : { can_purchase: true, number_capacity: 1, active_numbers: 1, included_numbers: 1, extra_number_price: "29.90", unit_numbers: [{ unit_id: "unit-1", unit_name: "Geral", capacity: 1, used: 1 }] } }));
+    vi.mocked(http.post).mockRejectedValue(new Error("Pagamento indisponível"));
+    renderPage("/numbers", <ExtraNumberPurchase companyId="empresa-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Adicionar vaga/ }));
+    expect(screen.getByRole("button", { name: "Ir para pagamento" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Unidade do novo número"), { target: { value: "unit-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ir para pagamento" }));
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(
+      "/companies/empresa-1/billing/extra-number/",
+      { business_unit_id: "unit-1" }, expect.any(Object),
     ));
   });
 });
