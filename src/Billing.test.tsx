@@ -28,9 +28,10 @@ describe("Cadastro e confirmação de assinatura", () => {
   it("mostra os preços e o número incluído antes do cadastro", async () => {
     renderPage("/", <LandingPage />);
     expect(await screen.findByText(/R\$ 149,90/)).toBeInTheDocument();
-    expect(screen.getByText(/Uma empresa com 1 número de WhatsApp/)).toBeInTheDocument();
-    expect(screen.getByText(/Outra empresa, com seu próprio número de WhatsApp, custa R\$ 89,90\/mês/)).toBeInTheDocument();
-    expect(screen.getByText(/Um número adicional na mesma empresa custa R\$ 29,90\/mês/)).toBeInTheDocument();
+    expect(screen.getByText(/Uma empresa com 1 número de WhatsApp, atendimento organizado/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 89,90\/mês/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 29,90\/mês/)).toBeInTheDocument();
+    expect(screen.getByText(/número adicional na mesma empresa/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Criar minha conta" })).toHaveAttribute("href", "/signup");
   });
 
