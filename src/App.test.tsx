@@ -769,6 +769,7 @@ describe("Gest Tech protected app", () => {
   });
 
   it("creates, edits, and deletes WhatsApp numbers through the real API methods", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ ...session, companies: [{ ...company, role: "owner" }] });
     vi.mocked(api.createNumber).mockImplementation(async (_companyId, input) => ({
       id: 3,
       ...input,
@@ -814,6 +815,7 @@ describe("Gest Tech protected app", () => {
 
     expect(await screen.findByRole("button", { name: "Detalhes e editar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Cadastro manual/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Adicionar outro número" })).toHaveAttribute("href", "/companies/new");
 
     fireEvent.click(await screen.findByRole("button", { name: "Detalhes e editar" }));
     expect(await screen.findByRole("heading", { name: "Detalhes do número" })).toBeInTheDocument();
