@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AddCompanyPage, CheckoutStatusPage, LandingPage, SignupPage, VerifyEmailPage } from "./Billing";
+import { AddCompanyPage, AddNumberPage, CheckoutStatusPage, LandingPage, SignupPage, VerifyEmailPage } from "./Billing";
 import { http } from "./api";
 
 vi.mock("./api", () => ({
@@ -18,7 +18,7 @@ function renderPage(path: string, element: React.ReactNode) {
 }
 
 describe("Cadastro e confirmação de assinatura", () => {
-  const prices = { first_company_price: "149.90", extra_company_price: "89.90", included_numbers: 1, provider_name: "Mercado Pago", test_mode: true, checkout_enabled: true };
+  const prices = { first_company_price: "149.90", extra_company_price: "89.90", extra_number_price: "29.90", included_numbers: 1, provider_name: "Mercado Pago", test_mode: true, checkout_enabled: true };
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear();
     vi.mocked(http.get).mockImplementation(async () => ({ data: prices }));
@@ -30,6 +30,7 @@ describe("Cadastro e confirmação de assinatura", () => {
     expect(await screen.findByText(/R\$ 149,90/)).toBeInTheDocument();
     expect(screen.getByText(/Uma empresa com 1 número de WhatsApp/)).toBeInTheDocument();
     expect(screen.getByText(/Outra empresa, com seu próprio número de WhatsApp, custa R\$ 89,90\/mês/)).toBeInTheDocument();
+    expect(screen.getByText(/Um número adicional na mesma empresa custa R\$ 29,90\/mês/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Criar minha conta" })).toHaveAttribute("href", "/signup");
   });
 
@@ -53,6 +54,13 @@ describe("Cadastro e confirmação de assinatura", () => {
     renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
     expect(await screen.findByText(/confirme o link enviado ao seu e-mail/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Acessar o Gest Tech" })).not.toBeInTheDocument();
+  });
+
+  it("leva à conexão do número extra somente após pagamento confirmado", async () => {
+    vi.mocked(http.get).mockResolvedValue({ data: { status: "paid", kind: "extra_number", amount: "29.90", checkout_url: "", can_login: false, email_verified: true } });
+    renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
+    expect(await screen.findByText(/vaga adicional está disponível/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Conectar número" })).toHaveAttribute("href", "/numbers");
   });
 
   it("confirma o e-mail com ação explícita", async () => {
@@ -88,6 +96,19 @@ describe("Cadastro e confirmação de assinatura", () => {
     await waitFor(() => expect(http.post).toHaveBeenCalledWith(
       "/billing/extra-company/",
       { company_name: "Empresa extra", billing_email: "cobranca@example.com" },
+      expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }),
+    ));
+  });
+
+  it("oferece número extra na empresa atual por R$ 29,90", async () => {
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url === "/public/prices/" ? prices : { configured: true, email_required: false } }));
+    vi.mocked(http.post).mockRejectedValue(new Error("Falha simulada"));
+    renderPage("/numbers/new", <AddNumberPage companyId="company-id" companyName="Loja" />);
+    expect(await screen.findByText(/R\$ 29,90\/mês por número adicional/)).toBeInTheDocument();
+    expect(screen.getByText(/O novo número pertencerá à empresa Loja/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar para pagamento" }));
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(
+      "/companies/company-id/billing/extra-number/", {},
       expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }),
     ));
   });

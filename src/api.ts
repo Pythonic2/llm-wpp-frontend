@@ -545,6 +545,18 @@ export async function listNumbers(companyId: string, params: Record<string, stri
   return data;
 }
 
+export async function getNumberQuota(companyId: string): Promise<{
+  number_capacity: number;
+  active_numbers: number;
+  can_add_number: boolean;
+  access_active: boolean;
+  can_purchase: boolean;
+  extra_number_price: string;
+}> {
+  const { data } = await http.get(companyPath(companyId, "billing/quota/"));
+  return data;
+}
+
 export async function getNumber(companyId: string, numberId: number): Promise<WhatsAppNumber> {
   const { data } = await http.get<WhatsAppNumber>(
     companyPath(companyId, `whatsapp-numbers/${numberId}/`),

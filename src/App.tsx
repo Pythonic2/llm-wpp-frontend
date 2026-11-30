@@ -82,6 +82,7 @@ import {
   getAIUsage,
   getMessageAttempt,
   getNumber,
+  getNumberQuota,
   getKnowledgeBase,
   getMediaAssetBlob,
   getSession,
@@ -143,7 +144,7 @@ import type {
 import { formatDate, formatPhone, formatTime } from "./format";
 import { loadFacebookSdk, launchEmbeddedSignup } from "./facebookSignup";
 import { CatalogPage, SalesPage, FinancePage, CommercialSettings, CommercialSummary } from "./Commercial";
-import { LandingPage, SignupPage, CheckoutStatusPage, VerifyEmailPage, AddCompanyPage, SubscriptionsPage } from "./Billing";
+import { LandingPage, SignupPage, CheckoutStatusPage, VerifyEmailPage, AddCompanyPage, AddNumberPage, SubscriptionsPage } from "./Billing";
 import { TeamInviteAcceptPage } from "./TeamInvite";
 import { ConfirmProvider } from "./ConfirmDialog";
 import { useConfirm } from "./ConfirmContext";
@@ -262,7 +263,7 @@ function PageTitle({
 
 function WorkspaceScopeWarning() {
   const { company } = useApp();
-  return <div className="workspace-scope-warning" role="note"><Shield size={18} /><p><strong>Um segmento por empresa.</strong> Cadastre aqui apenas informações do negócio atendido por esta empresa. Para oferecer outro segmento ou usar outro número de WhatsApp, contrate uma nova empresa (espaço de trabalho). Misturar negócios diferentes no mesmo número pode confundir a IA e prejudicar o atendimento.</p>{company?.role === "owner" && <Link to="/companies/new">Adicionar empresa</Link>}</div>;
+  return <div className="workspace-scope-warning" role="note"><Shield size={18} /><p><strong>Um segmento por empresa.</strong> Cadastre aqui apenas informações do negócio atendido por esta empresa. Para oferecer outro segmento, contrate uma nova empresa (espaço de trabalho). Números adicionais para o mesmo segmento podem ser contratados nesta empresa. Misturar negócios diferentes no mesmo número pode confundir a IA e prejudicar o atendimento.</p>{company?.role === "owner" && <Link to="/companies/new">Adicionar empresa</Link>}</div>;
 }
 
 function Badge({ children, tone = "neutral" }: PropsWithChildren<{ tone?: string }>) {
@@ -1464,12 +1465,23 @@ function NumbersPage() {
     queryFn: () => listNumbers(companyId, { page }),
     enabled: !!companyId,
   });
+  const quota = useQuery({
+    queryKey: ["number-quota", companyId],
+    queryFn: () => getNumberQuota(companyId),
+    enabled: !!companyId && canManage,
+  });
+  const canConnect = canManage && !!quota.data?.can_add_number;
   const detail = useQuery({
     queryKey: ["number-detail", companyId, editingId],
     queryFn: () => getNumber(companyId, editingId ?? 0),
     enabled: editingId !== null,
   });
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: queryKeys.numbers(companyId) });
+  const invalidate = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.numbers(companyId) }),
+      queryClient.invalidateQueries({ queryKey: ["number-quota", companyId] }),
+    ]);
+  };
   const closeForm = () => { setEditingId(null); setCreateOpen(false); setFormError(""); };
   const create = useMutation({
     mutationFn: (input: WhatsAppNumberInput) => createNumber(companyId, input),
@@ -1545,14 +1557,15 @@ function NumbersPage() {
     if (createOpen) create.mutate(cleanValues);
     else if (editingId !== null) update.mutate({ id: editingId, input: cleanValues });
   };
-  return <div className="page-stack"><PageTitle eyebrow="CANAIS DE ATENDIMENTO" title="Números do WhatsApp" description={canManage ? "Conecte o número desta empresa pela Meta. Para outro segmento ou número, adicione outra empresa." : "Consulte o número cadastrado para esta empresa."} action={canManage && (query.data?.count ?? 1) === 0 ? <><button className="button button-primary" disabled={connect.isPending || !sdkReady || !signupConfig.data || !migrationConsent} onClick={startConnection}><Smartphone size={16} /> {connect.isPending ? "Conectando…" : "Conectar WhatsApp"}</button><button className="button button-secondary" onClick={openCreate}><Plus size={16} /> Cadastro manual</button></> : company?.role === "owner" ? <Link className="button button-primary" to="/companies/new"><Plus size={16} /> Adicionar outro número</Link> : null} />{company?.role === "owner" && <p className="settings-note">Outro número requer uma nova empresa, com espaço de trabalho e base de conhecimento próprios. <Link to="/companies/new">Veja o valor antes de contratar.</Link></p>}
+  return <div className="page-stack"><PageTitle eyebrow="CANAIS DE ATENDIMENTO" title="Números do WhatsApp" description={canManage ? "Conecte o número desta empresa pela Meta. Para outro segmento, adicione outra empresa. Para mais números do mesmo negócio, contrate uma vaga adicional." : "Consulte o número cadastrado para esta empresa."} action={<>{canConnect && <><button className="button button-primary" disabled={connect.isPending || !sdkReady || !signupConfig.data || !migrationConsent} onClick={startConnection}><Smartphone size={16} /> {connect.isPending ? "Conectando…" : "Conectar WhatsApp"}</button><button className="button button-secondary" onClick={openCreate}><Plus size={16} /> Cadastro manual</button></>}{quota.data?.can_purchase && (query.data?.count ?? 0) > 0 && <Link className="button button-primary" to="/numbers/new"><Plus size={16} /> Adicionar outro número</Link>}</>} />{quota.data?.can_purchase && <p className="settings-note">Um número adicional nesta empresa usa a mesma base de conhecimento e custa {quota.data ? Number(quota.data.extra_number_price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "o valor informado na próxima tela"}/mês. <Link to="/numbers/new">Veja o valor antes de contratar.</Link></p>}
     <div className="whatsapp-consent-card"><div className="whatsapp-consent-info"><CircleHelp size={20} /><p>A Meta oferece conexão normal ou coexistência para números elegíveis. A coexistência mantém o aplicativo, mas alguns recursos e aparelhos vinculados podem mudar. A conexão normal de um número usado no WhatsApp Business pode impedir seu uso no aplicativo. O Gest Tech não inicia uma migração por API.</p></div><label className="whatsapp-consent-check"><input type="checkbox" checked={migrationConsent} onChange={(event) => setMigrationConsent(event.target.checked)} /><span>Entendi os riscos e autorizo a opção que eu selecionar na Meta, inclusive a possível migração se escolher conexão normal.</span></label></div>
     {signupConfig.isError && canManage && <ErrorNotice error={signupConfig.error} retry={() => void signupConfig.refetch()} />}
+    {quota.isError && canManage && <ErrorNotice error={quota.error} retry={() => void quota.refetch()} />}
     {formError && !createOpen && editingId === null && <div className="inline-error" role="alert">{formError}<button onClick={() => setFormError("")} aria-label="Fechar"><X size={14} /></button></div>}
     {query.isPending ? <Loading /> : query.isError ? <ErrorNotice error={query.error} retry={() => void query.refetch()} /> : query.data.results.length ? <>
       <div className="number-grid">{query.data.results.map((number) => <article className="panel number-card" key={number.id}><div className="number-card-head"><span className="number-icon"><Smartphone size={20} /></span><span className="number-statuses"><Badge tone={number.is_active ? "green" : "neutral"}>{number.is_active ? "Ativo" : "Inativo"}</Badge><Badge tone={number.ai_enabled ? "brand" : "neutral"}>{number.ai_enabled ? "IA ativa" : "IA desativada"}</Badge></span></div><span className="eyebrow">NÚMERO CADASTRADO</span><h2>{number.display_phone_number}</h2><p>ID do número · {number.phone_number_id}</p><p>Conta empresarial · {number.business_account_name || number.business_account_id || "Não informada"}</p><p>Integração · {number.connection_state === "syncing" ? "Sincronizando" : number.connection_state === "sync_failed" ? "Sincronização pendente" : number.connection_state === "history_declined" ? "Histórico não compartilhado" : number.connection_state === "disconnected" ? "Desconectada" : "Conectada"}</p><p>Última sincronização · {number.last_synced_at ? new Date(number.last_synced_at).toLocaleString("pt-BR") : "Ainda não disponível"}</p><p>Última entrada · {number.last_inbound_at ? formatDate(number.last_inbound_at) : "Nenhuma mensagem recebida"}</p><p>Última saída · {number.last_outbound_at ? formatDate(number.last_outbound_at) : "Nenhuma mensagem enviada"}</p><p>Falhas de envio nas últimas 24h · {number.outbound_failures_24h ?? 0}</p>{number.connection_error && <p role="alert">{number.connection_error}</p>}{canManage && <><div className="number-actions"><button className="button button-secondary button-small" onClick={() => openEdit(number)}>Detalhes e editar</button>{(number.connection_mode ?? "manual") === "manual" ? <button className="icon-button danger-icon" aria-label={`Excluir ${number.display_phone_number}`} disabled={remove.isPending} onClick={() => { void confirm({ title: "Excluir número manual?", description: `O número ${number.display_phone_number} será removido do cadastro. Conversas vinculadas podem impedir a exclusão.`, actionLabel: "Excluir número", eyebrow: "WHATSAPP" }).then(approved => { if (approved) remove.mutate(number.id); }); }}><X size={15} /></button> : number.connection_state !== "disconnected" ? <button className="button button-secondary button-small" disabled={disconnect.isPending} onClick={() => { void confirm({ title: "Desconectar WhatsApp?", description: `O número ${number.display_phone_number} será desconectado do Gest Tech. O histórico permanece. Na coexistência, a desconexão no aplicativo WhatsApp Business é uma etapa separada.`, actionLabel: "Desconectar", eyebrow: "WHATSAPP" }).then(approved => { if (approved) disconnect.mutate(number.id); }); }}>Desconectar</button> : <button className="button button-secondary button-small" onClick={startConnection}>Reconectar</button>}</div><div className="number-toggles">{number.connection_mode === "coexistence" && <Toggle label="Pausar IA após resposta no aplicativo" description="Evita respostas automáticas após um atendente responder no WhatsApp Business." disabled={update.isPending || number.connection_state === "disconnected"} checked={number.pause_ai_on_app_echo ?? true} onChange={(enabled) => update.mutate({ id: number.id, input: { pause_ai_on_app_echo: enabled } })} />}<Toggle label="Número ativo" description="Recebe mensagens pelo webhook." disabled={update.isPending || number.connection_state === "disconnected"} checked={number.is_active} onChange={(active) => update.mutate({ id: number.id, input: { is_active: active, ...(!active ? { ai_enabled: false } : {}) } })} /><Toggle label="Respostas da IA" description="Permite respostas automáticas com Gemini." disabled={update.isPending || !number.is_active || number.connection_state === "disconnected"} checked={number.ai_enabled} onChange={(enabled) => update.mutate({ id: number.id, input: { ai_enabled: enabled } })} /></div></>}</article>)}</div>
       <Pagination page={page} count={query.data.count} onPage={setPage} />
-    </> : <div className="panel empty-panel"><Empty icon={Smartphone} title="Nenhum número cadastrado" text="Conecte um número pelo cadastro oficial da Meta para começar o atendimento." action={canManage ? <button className="button button-primary button-small" disabled={connect.isPending || !sdkReady || !signupConfig.data || !migrationConsent} onClick={startConnection}><Smartphone size={15} /> Conectar WhatsApp</button> : undefined} /></div>}
+    </> : <div className="panel empty-panel"><Empty icon={Smartphone} title="Nenhum número cadastrado" text="Conecte um número pelo cadastro oficial da Meta para começar o atendimento." action={canConnect ? <button className="button button-primary button-small" disabled={connect.isPending || !sdkReady || !signupConfig.data || !migrationConsent} onClick={startConnection}><Smartphone size={15} /> Conectar WhatsApp</button> : undefined} /></div>}
     {canManage && (createOpen || editingId !== null) && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="number-modal-title"><div className="modal-heading"><div><span className="eyebrow">{createOpen || detail.data?.connection_mode === "manual" ? "CONFIGURAÇÃO MANUAL" : "INTEGRAÇÃO OFICIAL"}</span><h2 id="number-modal-title">{createOpen ? "Cadastrar número" : "Detalhes do número"}</h2></div><button className="icon-button" aria-label="Fechar" onClick={closeForm}><X size={18} /></button></div>
       {detail.isError && <ErrorNotice error={detail.error} retry={() => void detail.refetch()} />}
       {detail.isPending && !createOpen ? <Loading /> : <form className="stack-form" onSubmit={saveNumber}>
@@ -1703,7 +1716,7 @@ function SettingsPage() {
     }
   };
   return <div className="page-stack"><PageTitle eyebrow="SUA ORGANIZAÇÃO" title="Configurações" description="Informações da empresa e situação das integrações conectadas." />
-    <section className="panel settings-card"><h2>Empresas e números</h2><p>Cada empresa é um espaço de trabalho para um segmento, com um número de WhatsApp incluído. Para outro segmento ou número, contrate uma nova empresa.</p>{company?.role === "owner" && <Link className="button button-secondary" to="/companies/new">Adicionar empresa</Link>}</section>
+    <section className="panel settings-card"><h2>Empresas e números</h2><p>Cada empresa é um espaço de trabalho para um segmento, com um número de WhatsApp incluído. Para outro segmento, contrate uma nova empresa. Para mais números neste segmento, adicione uma vaga à empresa atual.</p>{company?.role === "owner" && <Link className="button button-secondary" to="/companies/new">Adicionar empresa</Link>}</section>
     <section className="panel settings-card"><div className="settings-section-heading"><span className="settings-icon"><Building2 size={18} /></span><div><h2>Dados da empresa</h2><p>Identificação do espaço de trabalho.</p></div></div><div className="settings-fields"><label>Nome da empresa<input value={data.name} readOnly /></label><label>Identificador<input value={data.slug} readOnly /></label><label>Papel do usuário<input value={roleLabel[company?.role ?? "agent"]} readOnly /></label><label>Usuário<input value={session.user.username} readOnly /></label><label>ID da empresa<input value={data.id} readOnly /></label><label>Desde<input value={formatDate(data.created_at)} readOnly /></label></div><div className="settings-note"><Shield size={16} /> Os dados cadastrais são gerenciados pelo administrador do sistema.</div></section>
     <section className="panel settings-card"><div className="settings-section-heading"><span className="settings-icon"><ShoppingCart size={18} /></span><div><h2>Perfil comercial</h2><p>Produtos, serviços e configurações financeiras opcionais.</p></div></div><Link className="button button-secondary" to="/commercial-settings">Abrir configurações comerciais</Link></section>
     {company?.role === "owner" && <section className="panel settings-card"><h2>Assinatura do Gest Tech</h2><p>Consulte as assinaturas das suas empresas e a data de encerramento de cada período pago.</p><Link className="button button-secondary" to="/billing/subscriptions">Gerenciar assinatura</Link></section>}
@@ -1772,6 +1785,7 @@ function ProtectedApp({ session }: { session: Session }) {
     <Route path="/finance" element={roleCanManage(company.role) ? <FinancePage companyId={company.id} /> : <AccessDenied />} />
     <Route path="/commercial-settings" element={roleCanManage(company.role) ? <CommercialSettings companyId={company.id} /> : <AccessDenied />} />
     <Route path="/companies/new" element={company.role === "owner" ? <AddCompanyPage /> : <AccessDenied />} />
+    <Route path="/numbers/new" element={company.role === "owner" ? <AddNumberPage companyId={company.id} companyName={company.name} /> : <AccessDenied />} />
     <Route path="/billing/subscriptions" element={company.role === "owner" ? <SubscriptionsPage /> : <AccessDenied />} />
     <Route path="/knowledge" element={roleCanManage(company.role) ? <KnowledgePage /> : <AccessDenied />} />
     <Route path="/media" element={roleCanManage(company.role) ? <MediaLibraryPage /> : <AccessDenied />} />

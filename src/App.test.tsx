@@ -38,6 +38,7 @@ vi.mock("./api", async () => {
     listMembers: vi.fn(),
     removeMember: vi.fn(),
     listNumbers: vi.fn(),
+    getNumberQuota: vi.fn(),
     getNumber: vi.fn(),
     createNumber: vi.fn(),
     updateNumber: vi.fn(),
@@ -198,6 +199,7 @@ describe("Gest Tech protected app", () => {
     });
     vi.mocked(api.listMembers).mockResolvedValue([]);
     vi.mocked(api.listNumbers).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
+    vi.mocked(api.getNumberQuota).mockResolvedValue({ number_capacity: 1, active_numbers: 0, can_add_number: true, access_active: true, can_purchase: true, extra_number_price: "29.90" });
     vi.mocked(api.getNumber).mockRejectedValue(new api.ApiError("Not found", 404));
     vi.mocked(api.createNumber).mockRejectedValue(new Error("Unexpected number creation"));
     vi.mocked(api.updateNumber).mockResolvedValue({
@@ -770,6 +772,7 @@ describe("Gest Tech protected app", () => {
 
   it("creates, edits, and deletes WhatsApp numbers through the real API methods", async () => {
     vi.mocked(api.getSession).mockResolvedValue({ ...session, companies: [{ ...company, role: "owner" }] });
+    vi.mocked(api.getNumberQuota).mockResolvedValueOnce({ number_capacity: 1, active_numbers: 0, can_add_number: true, access_active: true, can_purchase: true, extra_number_price: "29.90" }).mockResolvedValue({ number_capacity: 1, active_numbers: 1, can_add_number: false, access_active: true, can_purchase: true, extra_number_price: "29.90" });
     vi.mocked(api.createNumber).mockImplementation(async (_companyId, input) => ({
       id: 3,
       ...input,
@@ -815,7 +818,7 @@ describe("Gest Tech protected app", () => {
 
     expect(await screen.findByRole("button", { name: "Detalhes e editar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Cadastro manual/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Adicionar outro número" })).toHaveAttribute("href", "/companies/new");
+    expect(screen.getByRole("link", { name: "Adicionar outro número" })).toHaveAttribute("href", "/numbers/new");
 
     fireEvent.click(await screen.findByRole("button", { name: "Detalhes e editar" }));
     expect(await screen.findByRole("heading", { name: "Detalhes do número" })).toBeInTheDocument();
@@ -834,6 +837,19 @@ describe("Gest Tech protected app", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir +5511999999999" }));
     fireEvent.click(screen.getByRole("button", { name: "Excluir número" }));
     await waitFor(() => expect(api.deleteNumber).toHaveBeenCalledWith(company.id, 3));
+  });
+
+  it("mostra conexão após pagar uma vaga de número adicional", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ ...session, companies: [{ ...company, role: "owner" }] });
+    vi.mocked(api.getNumberQuota).mockResolvedValue({ number_capacity: 2, active_numbers: 1, can_add_number: true, access_active: true, can_purchase: true, extra_number_price: "29.90" });
+    vi.mocked(api.listNumbers).mockResolvedValue({ count: 1, next: null, previous: null, results: [{
+      id: 3, phone_number_id: "existing", display_phone_number: "+5511999999999",
+      business_account_id: "business-id", ai_enabled: true, is_active: true,
+      created_at: "2026-01-01T12:00:00Z",
+    }] });
+    renderApp("/numbers");
+    expect(await screen.findByRole("button", { name: /Conectar WhatsApp/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Adicionar outro número" })).toHaveAttribute("href", "/numbers/new");
   });
 
   it("orients uploads by company and removes the activity selector", async () => {
