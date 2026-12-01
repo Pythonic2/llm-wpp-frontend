@@ -25,6 +25,7 @@ vi.mock("./api", async () => {
     createContact: vi.fn(),
     setContactFollowUpConsent: vi.fn(),
     updateWarmFollowUpEnabled: vi.fn(),
+    updateCompanyNotifications: vi.fn(),
     updateContact: vi.fn(),
     deleteContact: vi.fn(),
     contactConversations: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("./api", async () => {
     listNumbers: vi.fn(),
     getNumberQuota: vi.fn(),
     getNumber: vi.fn(),
+    listOrders: vi.fn(),
     createNumber: vi.fn(),
     updateNumber: vi.fn(),
     deleteNumber: vi.fn(),
@@ -265,6 +267,34 @@ describe("Gest Tech protected app", () => {
     fireEvent.change(await screen.findByLabelText("Origem da autorização de retorno"), { target: { value: "Autorizado no formulário" } });
     fireEvent.click(screen.getByRole("button", { name: "Autorizar retorno" }));
     await waitFor(() => expect(api.setContactFollowUpConsent).toHaveBeenCalledWith(company.id, contact.id, true, "Autorizado no formulário"));
+  });
+
+  it("lets an administrator save hot conversation and order alerts", async () => {
+    vi.mocked(api.getCompany).mockResolvedValue({
+      ...company, hot_lead_notifications_enabled: false,
+      order_notifications_enabled: false, hot_lead_notification_phone: "",
+    });
+    vi.mocked(api.updateCompanyNotifications).mockResolvedValue({ ...company });
+    renderApp("/settings");
+    expect(await screen.findByRole("heading", { name: "Alertas no seu WhatsApp" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("WhatsApp para receber alertas (com DDI e DDD)"), {
+      target: { value: "+55 11 99999-9999" },
+    });
+    fireEvent.click(screen.getByLabelText("Receber alertas e resumo de conversas quentes"));
+    fireEvent.click(screen.getByLabelText("Receber avisos de novos pedidos aguardando aprovação"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alertas" }));
+    await waitFor(() => expect(api.updateCompanyNotifications).toHaveBeenCalledWith(company.id, {
+      hot_lead_notifications_enabled: true,
+      order_notifications_enabled: true,
+      hot_lead_notification_phone: "+55 11 99999-9999",
+    }));
+  });
+
+  it("shows where to enable order alerts from the orders page", async () => {
+    vi.mocked(api.getCompany).mockResolvedValue({ ...company, order_notifications_enabled: false });
+    vi.mocked(api.listOrders).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
+    renderApp("/orders");
+    expect(await screen.findByRole("link", { name: /Cadastre seu WhatsApp e ative os alertas/ })).toHaveAttribute("href", "/settings");
   });
 
   it("protects administration routes from agent accounts", async () => {
@@ -850,6 +880,14 @@ describe("Gest Tech protected app", () => {
     renderApp("/numbers");
     expect(await screen.findByRole("button", { name: /Conectar WhatsApp/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Adicionar outro número" })).toHaveAttribute("href", "/numbers/new");
+  });
+
+  it("mostra a compra de número extra ao proprietário mesmo com lista vazia", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ ...session, companies: [{ ...company, role: "owner" }] });
+    vi.mocked(api.getNumberQuota).mockResolvedValue({ number_capacity: 1, active_numbers: 0, can_add_number: true, access_active: true, can_purchase: true, extra_number_price: "29.90" });
+    vi.mocked(api.listNumbers).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
+    renderApp("/numbers");
+    expect(await screen.findByRole("link", { name: "Adicionar outro número" })).toHaveAttribute("href", "/numbers/new");
   });
 
   it("orients uploads by company and removes the activity selector", async () => {

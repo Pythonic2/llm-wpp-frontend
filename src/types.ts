@@ -20,6 +20,9 @@ export interface Company {
   created_at: string;
   role: Role;
   ai_instructions?: string;
+  hot_lead_notifications_enabled?: boolean;
+  order_notifications_enabled?: boolean;
+  hot_lead_notification_phone?: string;
   warm_follow_up_enabled?: boolean;
   business_profile?: "" | "products" | "services" | "both";
   estimated_tax_percent?: string | null;

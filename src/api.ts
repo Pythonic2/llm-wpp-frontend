@@ -161,6 +161,14 @@ export async function updateCompanyAIInstructions(companyId: string, aiInstructi
   return data;
 }
 
+export async function updateCompanyNotifications(
+  companyId: string,
+  settings: { hot_lead_notifications_enabled: boolean; order_notifications_enabled: boolean; hot_lead_notification_phone: string },
+): Promise<Company> {
+  const { data } = await http.patch<Company>(companyPath(companyId), settings);
+  return data;
+}
+
 export async function updateWarmFollowUpEnabled(companyId: string, enabled: boolean): Promise<Company> {
   const { data } = await http.patch<Company>(companyPath(companyId), { warm_follow_up_enabled: enabled });
   return data;
