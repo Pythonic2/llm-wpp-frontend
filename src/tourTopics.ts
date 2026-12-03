@@ -55,7 +55,7 @@ export const tourTopics: TourTopic[] = [
     steps: [
       { title: "Conexão", description: "O número de WhatsApp atende esta empresa. Para usar outro número ou segmento, crie outra empresa.", items: [["Status da conexão", "Indica se o número está pronto para enviar e receber mensagens."], ["Número exibido", "Identifica o canal usado nas conversas."], ["Conectar pela Meta", "Administradores seguem a autorização oficial para conectar o número desta empresa."]] },
       { title: "Operação", description: "Revise a configuração antes de ativar a IA no canal.", items: [["Ativo", "Define se o número pode ser usado pela operação."], ["IA ativada", "Permite respostas automáticas quando a conversa não está pausada."], ["Empresa", "As conversas e os conteúdos deste número pertencem ao espaço de trabalho atual."]] },
-      { title: "Outro número ou segmento", description: "Uma empresa adicional custa R$ 89,90/mês e inclui seu próprio número de WhatsApp.", items: [["Adicionar empresa", "Use o menu da empresa ou Configurações para abrir a contratação."], ["Após pagar", "A nova empresa aparece na lista depois da confirmação do Mercado Pago."], ["Conteúdo separado", "Cadastre documentos e mídias do novo segmento somente no novo espaço."]] },
+      { title: "Outro número ou segmento", description: "Uma empresa adicional custa R$ 89,90/mês e inclui seu próprio número de WhatsApp.", items: [["Adicionar empresa", "Use o menu da empresa ou Configurações para abrir a contratação."], ["Após pagar", "A nova empresa aparece na lista depois da confirmação do provedor de pagamento."], ["Conteúdo separado", "Cadastre documentos e mídias do novo segmento somente no novo espaço."]] },
     ],
   },
   {
@@ -112,7 +112,7 @@ export const tourTopics: TourTopic[] = [
     summary: "Ajuste a empresa, a IA e as integrações sem expor credenciais.",
     steps: [
       { title: "Empresa e espaço", description: "Cada empresa reúne o seu atendimento, número e conhecimento em um espaço separado.", items: [["Empresa ativa", "Mostra o espaço no qual você está trabalhando."], ["Adicionar empresa", "O proprietário contrata outro espaço para um segmento ou número diferente."], ["Perfil comercial", "Abre as configurações de preços, custos e regras comerciais."]] },
-      { title: "Adicionar empresa", description: "Em Configurações, o proprietário abre Adicionar empresa, informa o nome e segue para o Mercado Pago. O novo espaço aparece após o pagamento.", items: [["Preço", "R$ 89,90 por mês para cada empresa adicional."], ["Número incluído", "Cada nova empresa inclui um número de WhatsApp."], ["Dados separados", "Contatos, mídias e documentos da nova empresa não se misturam com os deste espaço."]] },
+      { title: "Adicionar empresa", description: "Em Configurações, o proprietário abre Adicionar empresa, informa o nome e segue para o provedor de pagamento. O novo espaço aparece após o pagamento.", items: [["Preço", "R$ 89,90 por mês para cada empresa adicional."], ["Número incluído", "Cada nova empresa inclui um número de WhatsApp."], ["Dados separados", "Contatos, mídias e documentos da nova empresa não se misturam com os deste espaço."]] },
       { title: "IA e automação", description: "Teste mudanças antes de usá-las no atendimento.", items: [["Instruções de atendimento", "Definem tom, objetivos e limites da IA para esta empresa."], ["Pergunta de teste", "Gera uma prévia sem enviar mensagem pelo WhatsApp."], ["Follow-up automático", "Exige consentimento do contato e respeita limites de horário e frequência."]] },
       { title: "Integrações e consumo", description: "Indicadores ajudam a verificar disponibilidade e uso.", items: [["WhatsApp e Gemini", "Mostram se as integrações estão configuradas, sem revelar tokens."], ["Uso da IA", "Exibe chamadas, tokens e custo estimado no período."], ["Webhook da Meta", "URL pública para receber eventos; token e segredo ficam no servidor."]] },
     ],
@@ -129,7 +129,7 @@ export const tourTopics: TourTopic[] = [
     summary: "Consulte recorrências e o período pago de cada assinatura.",
     steps: [
       { title: "Cobrança", description: "Apenas o proprietário pode administrar suas assinaturas.", items: [["Estado", "Mostra se a assinatura está ativa ou com renovação encerrada."], ["Acesso pago até", "Data informada pelo provedor para o fim do período pago."], ["Encerrar renovação", "Exige confirmação; não apaga vendas ou atendimentos da empresa."]] },
-      { title: "Entender a cobrança", description: "Cada empresa tem sua própria assinatura mensal no Mercado Pago.", items: [["Plano inicial", "R$ 149,90 por mês pela primeira empresa e seu número de WhatsApp."], ["Empresa adicional", "R$ 89,90 por mês por novo espaço, com um número incluído."], ["Confirmação", "O novo espaço é liberado depois que o Mercado Pago confirma o pagamento."]] },
+      { title: "Entender a cobrança", description: "Cada empresa tem sua própria assinatura mensal no provedor de pagamento.", items: [["Plano inicial", "R$ 149,90 por mês pela primeira empresa e seu número de WhatsApp."], ["Empresa adicional", "R$ 89,90 por mês por novo espaço, com um número incluído."], ["Confirmação", "O novo espaço é liberado depois que o provedor de pagamento confirma o pagamento."]] },
     ],
   },
   {
