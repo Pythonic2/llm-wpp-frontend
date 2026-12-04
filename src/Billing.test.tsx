@@ -32,7 +32,23 @@ describe("Cadastro e confirmação de assinatura", () => {
     expect(screen.getByText(/R\$ 89,90\/mês/)).toBeInTheDocument();
     expect(screen.getByText(/R\$ 29,90\/mês/)).toBeInTheDocument();
     expect(screen.getByText(/número adicional na mesma empresa/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Criar minha conta" })).toHaveAttribute("href", "/signup");
+    expect(screen.getByRole("link", { name: "Começar teste grátis" })).toHaveAttribute("href", "#teste-gratis");
+  });
+
+  it("cadastra o teste na página inicial sem dados de pagamento", async () => {
+    vi.mocked(http.post).mockResolvedValue({ data: { detail: "Confirme seu e-mail." } });
+    renderPage("/", <LandingPage />);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Maria Silva" } });
+    fireEvent.change(screen.getByLabelText("Nome da empresa"), { target: { value: "Ateliê Maria" } });
+    fireEvent.change(screen.getByLabelText("E-mail profissional"), { target: { value: "maria@example.com" } });
+    fireEvent.change(screen.getByLabelText("Crie uma senha"), { target: { value: "SenhaSegura123!" } });
+    fireEvent.click(screen.getByRole("button", { name: /Começar meus 7 dias grátis/ }));
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith("/public/trial/", {
+      full_name: "Maria Silva", company_name: "Ateliê Maria",
+      email: "maria@example.com", password: "SenhaSegura123!",
+    }));
+    expect(await screen.findByText("Falta só confirmar seu e-mail")).toBeInTheDocument();
+    expect(screen.queryByText("Dados de cobrança")).not.toBeInTheDocument();
   });
 
   it("mostra o preço atualizado recebido do backend", async () => {

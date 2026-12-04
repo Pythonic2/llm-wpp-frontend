@@ -346,7 +346,7 @@ function LoginPage() {
               {mutation.isPending ? <LoaderCircle className="spin" size={17} /> : <>Entrar na plataforma <ArrowRight size={17} /></>}
             </button>
           </form>
-          <div className="login-footnote"><Shield size={14} /> Ambiente seguro, acesso protegido por sessão.</div><div className="login-footnote">Ainda não tem conta? <Link to="/signup">Criar conta e assinar</Link></div>
+          <div className="login-footnote"><Shield size={14} /> Ambiente seguro, acesso protegido por sessão.</div><div className="login-footnote">Ainda não tem conta? <a href="/#teste-gratis">Teste grátis por 7 dias</a></div>
         </div>
       </div>
     </main>
