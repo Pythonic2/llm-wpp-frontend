@@ -18,7 +18,7 @@ function renderPage(path: string, element: React.ReactNode) {
 }
 
 describe("Cadastro e confirmação de assinatura", () => {
-  const prices = { first_company_price: "149.90", extra_company_price: "89.90", extra_number_price: "29.90", included_numbers: 1, provider_name: "Mercado Pago", test_mode: true, checkout_enabled: true };
+  const prices = { first_company_price: "149.90", extra_company_price: "89.90", extra_number_price: "29.90", included_numbers: 1, provider_name: "Asaas", test_mode: true, checkout_enabled: true };
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear();
     vi.mocked(http.get).mockImplementation(async () => ({ data: prices }));
@@ -43,11 +43,11 @@ describe("Cadastro e confirmação de assinatura", () => {
   });
 
   it("mantém o checkout pendente sem liberar o CRM pelo retorno do navegador", async () => {
-    vi.mocked(http.get).mockResolvedValue({ data: { status: "pending", kind: "first_company", amount: "149.90", checkout_url: "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=example", can_login: false } });
+    vi.mocked(http.get).mockResolvedValue({ data: { status: "pending", kind: "first_company", amount: "149.90", checkout_url: "https://www.asaas.com/i/123456789", can_login: false } });
     renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
     expect(await screen.findByText("Aguardando pagamento")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Acessar o Gest Tech" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ir para o pagamento seguro" })).toHaveAttribute("href", "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=example");
+    expect(screen.getByRole("link", { name: "Ir para o pagamento seguro" })).toHaveAttribute("href", "https://www.asaas.com/i/123456789");
   });
 
   it("mantém pagamento confirmado sem acesso até confirmar o e-mail", async () => {
@@ -113,4 +113,26 @@ describe("Cadastro e confirmação de assinatura", () => {
       expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }),
     ));
   });
+  it("envia Pix mensal manual e CPF apenas quando escolhido", async () => {
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url === "/public/prices/" ? prices : { configured: true, email_required: false } }));
+    vi.mocked(http.post).mockRejectedValue(new Error("Falha simulada"));
+    renderPage("/numbers/new", <AddNumberPage companyId="company-id" companyName="Loja" />);
+    await screen.findByText(/R\$ 29,90\/mês por número adicional/);
+    fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "pix" } });
+    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do pagador"), { target: { value: "529.982.247-25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar para pagamento" }));
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith(
+      "/companies/company-id/billing/extra-number/",
+      { payment_method: "pix", tax_id: "529.982.247-25" },
+      expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }),
+    ));
+  });
+
+  it("mostra a cobrança Pix pendente sem liberar o acesso", async () => {
+    vi.mocked(http.get).mockResolvedValue({ data: { status: "pending", kind: "first_company", amount: "149.90", payment_method: "pix", checkout_url: "https://www.asaas.com/i/123456789", can_login: false } });
+    renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
+    expect(await screen.findByRole("link", { name: "Abrir cobrança Pix" })).toHaveAttribute("href", "https://www.asaas.com/i/123456789");
+    expect(screen.queryByRole("link", { name: "Acessar o Gest Tech" })).not.toBeInTheDocument();
+  });
+
 });
