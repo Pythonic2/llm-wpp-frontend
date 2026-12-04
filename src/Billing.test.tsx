@@ -118,7 +118,7 @@ describe("Cadastro e confirmação de assinatura", () => {
     vi.mocked(http.post).mockRejectedValue(new Error("Falha simulada"));
     renderPage("/numbers/new", <AddNumberPage companyId="company-id" companyName="Loja" />);
     await screen.findByText(/R\$ 29,90\/mês por número adicional/);
-    fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "pix" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Pix/ }));
     fireEvent.change(screen.getByLabelText("CPF ou CNPJ do pagador"), { target: { value: "529.982.247-25" } });
     fireEvent.click(screen.getByRole("button", { name: "Continuar para pagamento" }));
     await waitFor(() => expect(http.post).toHaveBeenCalledWith(
@@ -128,11 +128,21 @@ describe("Cadastro e confirmação de assinatura", () => {
     ));
   });
 
-  it("mostra a cobrança Pix pendente sem liberar o acesso", async () => {
-    vi.mocked(http.get).mockResolvedValue({ data: { status: "pending", kind: "first_company", amount: "149.90", payment_method: "pix", checkout_url: "https://www.asaas.com/i/123456789", can_login: false } });
+  it("mostra QR Code e Pix Copia e Cola na tela sem liberar o acesso", async () => {
+    const payload = "00020126830014br.gov.bcb.pix2551pix-h.asaas.com/pixqrcode/123456";
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url.endsWith("/pix/") ? { encoded_image: "aGVsbG8=", payload, expiration_date: "2027-12-03" } : { status: "pending", kind: "first_company", amount: "149.90", payment_method: "pix", checkout_url: "", can_login: false } }));
     renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
-    expect(await screen.findByRole("link", { name: "Abrir cobrança Pix" })).toHaveAttribute("href", "https://www.asaas.com/i/123456789");
+    expect(await screen.findByRole("img", { name: "QR Code da cobrança Pix" })).toHaveAttribute("src", "data:image/png;base64,aGVsbG8=");
+    expect(screen.getByLabelText("Pix Copia e Cola")).toHaveValue(payload);
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Acessar o Gest Tech" })).not.toBeInTheDocument();
+  });
+
+  it("mantém a tela de espera se o Asaas ainda prepara a cobrança", async () => {
+    vi.mocked(http.get).mockImplementation(async url => ({ data: url.endsWith("/pix/") ? { detail: "A cobrança Pix está sendo preparada." } : { status: "pending", kind: "extra_number", amount: "29.90", payment_method: "pix", checkout_url: "", can_login: false } }));
+    renderPage("/checkout/status?token=abc", <CheckoutStatusPage />);
+    expect(await screen.findByText("Preparando sua cobrança Pix")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Consultar cobrança" })).toBeInTheDocument();
   });
 
 });
