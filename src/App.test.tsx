@@ -19,6 +19,7 @@ vi.mock("./api", async () => {
     changeInitialPassword: vi.fn(),
     logout: vi.fn(),
     getCompany: vi.fn(),
+    getAIUsage: vi.fn(),
     getDashboard: vi.fn(),
     listContacts: vi.fn(),
     getContact: vi.fn(),
@@ -246,6 +247,25 @@ describe("Gest Tech protected app", () => {
     expect(await screen.findByRole("heading", { name: "A IA entrou em contato com 2 pessoas hoje" })).toBeInTheDocument();
     expect(screen.getByText("Maria")).toBeInTheDocument();
     expect(screen.getByText(/1 entregues/)).toBeInTheDocument();
+  });
+
+  it("hides AI usage and does not request costs for a company administrator", async () => {
+    renderApp("/settings");
+    expect(await screen.findByRole("heading", { name: "Configurações" })).toBeInTheDocument();
+    expect(screen.queryByText("Uso da IA nos últimos 30 dias")).not.toBeInTheDocument();
+    expect(api.getAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("shows AI usage only for the system superuser", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ ...session, user: { ...session.user, is_superuser: true } });
+    vi.mocked(api.getAIUsage).mockResolvedValue({
+      days: 30, calls: 2, input_tokens: 10, output_tokens: 5,
+      total_tokens: 15, estimated_cost_usd: "0.01230000", by_purpose: [],
+    });
+    renderApp("/settings");
+    expect(await screen.findByRole("heading", { name: "Uso da IA nos últimos 30 dias" })).toBeInTheDocument();
+    expect(await screen.findByText(/2 chamadas · 15 tokens/)).toBeInTheDocument();
+    expect(api.getAIUsage).toHaveBeenCalledWith(company.id);
   });
 
   it("lets an administrator enable follow-up and record a contact's consent", async () => {

@@ -11,6 +11,7 @@ export interface User {
   first_name: string;
   last_name: string;
   must_change_password?: boolean;
+  is_superuser?: boolean;
 }
 
 export interface Company {
@@ -20,6 +21,7 @@ export interface Company {
   created_at: string;
   role: Role;
   ai_instructions?: string;
+  has_ai_preview?: boolean;
   hot_lead_notifications_enabled?: boolean;
   order_notifications_enabled?: boolean;
   hot_lead_notification_phone?: string;
