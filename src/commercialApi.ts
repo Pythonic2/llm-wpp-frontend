@@ -4,7 +4,7 @@ import type { Page } from "./types";
 export type CatalogKind = "product" | "service";
 export interface CatalogCategory { id: number; name: string; is_active: boolean }
 export interface CatalogItem {
-  id: string; name: string; kind: CatalogKind; category: number | null; description: string;
+  id: string; business_unit_id?: string | null; name: string; kind: CatalogKind; category: number | null; description: string;
   price_mode: "fixed" | "from" | "quote"; sale_price: string | null; promotional_price: string | null;
   unit_cost?: string | null; unit: string; billing_unit: string; sku: string; availability: string;
   duration_minutes: number | null; variants: unknown[]; internal_notes?: string; media_assets: string[]; is_active: boolean;

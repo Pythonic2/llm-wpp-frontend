@@ -12,6 +12,7 @@ export interface User {
   last_name: string;
   must_change_password?: boolean;
   is_superuser?: boolean;
+  is_staff?: boolean;
 }
 
 export interface Company {
@@ -31,6 +32,8 @@ export interface Company {
   desired_margin_percent?: string | null;
   integrations?: {
     whatsapp_configured: boolean;
+    whatsapp_connection_mode?: "manual" | "coexistence" | "cloud_api" | null;
+    whatsapp_connection_state?: "connected" | "syncing" | "sync_failed" | "history_declined" | "disconnected" | null;
     gemini_configured: boolean;
     webhook_path: string;
   };
@@ -214,7 +217,7 @@ export interface Order {
   customer_name: string;
   customer_phone: string;
   status: OrderStatus;
-  items: Array<{ name: string; quantity?: string; unit_price?: number | null }>;
+  items: Array<{ catalog_item_id?: string; name: string; quantity?: string; unit_price?: number | null }>;
   total: string | null;
   requested_for: string;
   notes: string;

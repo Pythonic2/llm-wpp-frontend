@@ -19,3 +19,8 @@ input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-vis
 .notification-settings-card .ai-instructions-form>label:first-child{font-size:12px;color:#344269;font-weight:700}
 .notification-settings-card input[type=tel]{min-height:44px;max-width:430px;font-size:14px;background:#fff}
 .notification-settings-card .notification-toggle{font-size:12px;color:#344269}
+.order-catalog-picker{margin:14px 0;padding:13px;border:1px solid #d9d4fa;border-radius:12px;background:linear-gradient(120deg,#faf8ff,#f3f7ff)}
+.order-catalog-picker form{display:grid;gap:11px;margin-top:12px}
+.order-catalog-picker label{display:grid;gap:5px;color:#38476a;font-size:11px;font-weight:700}
+.order-catalog-picker input,.order-catalog-picker select{min-height:40px;width:100%;border:1px solid #cfd7ec;border-radius:8px;background:#fff;color:#253456;font-size:12px;padding:8px}
+.order-catalog-picker form .button{justify-self:start}

@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AxiosError } from "axios";
 import App from "./App";
 import * as api from "./api";
-import type { Company, Dashboard, Message, Session } from "./types";
+import * as commercialApi from "./commercialApi";
+import type { Company, Dashboard, Message, Order, Session } from "./types";
+import type { CatalogItem } from "./commercialApi";
 
 vi.mock("./api", async () => {
   const actual = await vi.importActual<typeof import("./api")>("./api");
@@ -19,6 +21,7 @@ vi.mock("./api", async () => {
     changeInitialPassword: vi.fn(),
     logout: vi.fn(),
     getCompany: vi.fn(),
+    assignOrderCatalogItem: vi.fn(),
     getAIUsage: vi.fn(),
     getDashboard: vi.fn(),
     listContacts: vi.fn(),
@@ -50,6 +53,11 @@ vi.mock("./api", async () => {
     getKnowledgeBase: vi.fn(),
     listDocuments: vi.fn(),
   };
+});
+
+vi.mock("./commercialApi", async () => {
+  const actual = await vi.importActual<typeof import("./commercialApi")>("./commercialApi");
+  return { ...actual, listCatalog: vi.fn() };
 });
 
 const company: Company = {
@@ -268,6 +276,29 @@ describe("Gest Tech protected app", () => {
     expect(api.getAIUsage).toHaveBeenCalledWith(company.id);
   });
 
+  it("shows AI usage to system staff with company admin access", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ ...session, user: { ...session.user, is_staff: true } });
+    vi.mocked(api.getAIUsage).mockResolvedValue({
+      days: 30, calls: 1, input_tokens: 4, output_tokens: 2,
+      total_tokens: 6, estimated_cost_usd: "0.00010000", by_purpose: [],
+    });
+    renderApp("/settings");
+    expect(await screen.findByRole("heading", { name: "Uso da IA nos últimos 30 dias" })).toBeInTheDocument();
+    expect(api.getAIUsage).toHaveBeenCalledWith(company.id);
+  });
+
+  it("marks coexistence Cloud API configured while history is syncing", async () => {
+    vi.mocked(api.getCompany).mockResolvedValue({ ...company, integrations: {
+      whatsapp_configured: true, whatsapp_connection_mode: "coexistence",
+      whatsapp_connection_state: "syncing", gemini_configured: true,
+      webhook_path: "/api/webhooks/whatsapp/",
+    } });
+    renderApp("/settings");
+    expect(await screen.findByText(/Cloud API conectada por coexistência; histórico ainda em sincronização/)).toBeInTheDocument();
+    const whatsappRow = screen.getByText("WhatsApp Cloud API").closest(".integration-row");
+    expect(within(whatsappRow as HTMLElement).getByText("Configurada")).toBeInTheDocument();
+  });
+
   it("lets an administrator enable follow-up and record a contact's consent", async () => {
     const contact = { id: 8, name: "Maria", phone: "5511999999999", wa_id: "5511999999999",
       created_at: "2026-01-01T12:00:00Z", updated_at: "2026-01-01T12:00:00Z" };
@@ -323,6 +354,35 @@ describe("Gest Tech protected app", () => {
     vi.mocked(api.listOrders).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
     renderApp("/orders");
     expect(await screen.findByRole("link", { name: /Cadastrar ou alterar o WhatsApp que recebe alertas/ })).toHaveAttribute("href", "/settings");
+  });
+
+  it("requires human catalog association before approving a pending service order", async () => {
+    const order: Order = {
+      id: "order-test", conversation: 7, contact_id: 8, customer_name: "Cliente",
+      customer_phone: "5511999999999", status: "awaiting_approval", items: [], total: null,
+      requested_for: "", notes: "", summary: "Solicitação de serviço", approved_by: null,
+      decided_at: null, customer_notice_status: "not_sent", customer_notice_error: "",
+      customer_notice_sent_at: null, created_at: "2026-01-01T12:00:00Z", updated_at: "2026-01-01T12:00:00Z",
+      business_unit_id: "unit-test",
+    };
+    const item = { id: "item-test", business_unit_id: "unit-test", name: "Higienização de estofados",
+      kind: "service", is_active: true } as CatalogItem;
+    vi.mocked(api.listOrders).mockResolvedValueOnce({ count: 1, next: null, previous: null, results: [order] })
+      .mockResolvedValue({ count: 1, next: null, previous: null, results: [{ ...order, items: [
+        { catalog_item_id: item.id, name: item.name, quantity: "" },
+      ] }] });
+    vi.mocked(commercialApi.listCatalog).mockResolvedValue({ count: 1, next: null, previous: null, results: [item] });
+    vi.mocked(api.assignOrderCatalogItem).mockResolvedValue({ ...order, items: [
+      { catalog_item_id: item.id, name: item.name, quantity: "" },
+    ] });
+    renderApp("/orders");
+    expect(await screen.findByRole("button", { name: "Aprovar" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Associar item do catálogo" }));
+    const select = await screen.findByLabelText("Item do catálogo");
+    fireEvent.change(select, { target: { value: item.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar item" }));
+    await waitFor(() => expect(api.assignOrderCatalogItem).toHaveBeenCalledWith(company.id, order.id, item.id));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Aprovar" })).toBeEnabled());
   });
 
   it("protects administration routes from agent accounts", async () => {

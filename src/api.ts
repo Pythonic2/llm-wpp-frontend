@@ -630,6 +630,11 @@ export async function getOrder(companyId: string, orderId: string) {
   return data;
 }
 
+export async function assignOrderCatalogItem(companyId: string, orderId: string, catalogItemId: string) {
+  const { data } = await http.patch<Order>(companyPath(companyId, `orders/${orderId}/`), { catalog_item_id: catalogItemId });
+  return data;
+}
+
 export async function decideOrder(companyId: string, orderId: string, action: "approve" | "reject" | "notify") {
   const { data } = await http.post<Order>(companyPath(companyId, `orders/${orderId}/${action}/`));
   return data;
