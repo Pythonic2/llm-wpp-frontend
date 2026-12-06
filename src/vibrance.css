@@ -13,3 +13,9 @@
 .login-art{background:radial-gradient(circle at 18% 82%,#a263ec 0,transparent 36%),linear-gradient(145deg,#263e9c,#594bc7 58%,#3475d8)}.login-art-copy h1 em{color:#ded5ff}.login-form-side{background:radial-gradient(circle at 90% 10%,#e7eaff 0,transparent 38%),#fff}.login-form-wrap h2{color:#1f2e55}.form-intro{color:#63718b}.login-footnote{color:#65728b;font-size:11px}.login-footnote a{color:#5743cc;font-weight:750}
 input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #7c5ce07a;outline-offset:3px}
 @media(max-width:820px){.main-content{padding-top:25px}}
+.notification-settings-card{border-color:#cfc8f8;background:linear-gradient(120deg,#fcf9ff 0%,#f0f4ff 58%,#fff 100%);box-shadow:0 14px 32px #6155cb1c}
+.notification-settings-card .settings-section-heading h2{font-size:18px;color:#322574}
+.notification-settings-card .settings-section-heading p{font-size:12px;color:#526180;line-height:1.5}
+.notification-settings-card .ai-instructions-form>label:first-child{font-size:12px;color:#344269;font-weight:700}
+.notification-settings-card input[type=tel]{min-height:44px;max-width:430px;font-size:14px;background:#fff}
+.notification-settings-card .notification-toggle{font-size:12px;color:#344269}

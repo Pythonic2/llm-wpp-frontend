@@ -296,13 +296,14 @@ describe("Gest Tech protected app", () => {
     });
     vi.mocked(api.updateCompanyNotifications).mockResolvedValue({ ...company });
     renderApp("/settings");
-    expect(await screen.findByRole("heading", { name: "Alertas no seu WhatsApp" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("WhatsApp para receber alertas (com DDI e DDD)"), {
+    expect(await screen.findByRole("heading", { name: "Alertas de leads quentes e pedidos" })).toBeInTheDocument();
+    expect(document.querySelector(".page-stack > section")?.id).toBe("notification-alerts");
+    fireEvent.change(screen.getByLabelText("Número que recebe alertas (com DDI e DDD)"), {
       target: { value: "+55 11 99999-9999" },
     });
     fireEvent.click(screen.getByLabelText("Receber alertas e resumo de conversas quentes"));
     fireEvent.click(screen.getByLabelText("Receber avisos de novos pedidos aguardando aprovação"));
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alertas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar número e alertas" }));
     await waitFor(() => expect(api.updateCompanyNotifications).toHaveBeenCalledWith(company.id, {
       hot_lead_notifications_enabled: true,
       order_notifications_enabled: true,
@@ -314,7 +315,14 @@ describe("Gest Tech protected app", () => {
     vi.mocked(api.getCompany).mockResolvedValue({ ...company, order_notifications_enabled: false });
     vi.mocked(api.listOrders).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
     renderApp("/orders");
-    expect(await screen.findByRole("link", { name: /Cadastre seu WhatsApp e ative os alertas/ })).toHaveAttribute("href", "/settings");
+    expect(await screen.findByRole("link", { name: /Cadastrar ou alterar o WhatsApp que recebe alertas/ })).toHaveAttribute("href", "/settings");
+  });
+
+  it("keeps the alert settings link visible when order alerts are enabled", async () => {
+    vi.mocked(api.getCompany).mockResolvedValue({ ...company, order_notifications_enabled: true });
+    vi.mocked(api.listOrders).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
+    renderApp("/orders");
+    expect(await screen.findByRole("link", { name: /Cadastrar ou alterar o WhatsApp que recebe alertas/ })).toHaveAttribute("href", "/settings");
   });
 
   it("protects administration routes from agent accounts", async () => {
