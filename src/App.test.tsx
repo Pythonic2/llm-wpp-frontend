@@ -243,6 +243,8 @@ describe("Gest Tech protected app", () => {
     expect(await screen.findByText("Conversas abertas")).toBeInTheDocument();
     expect(screen.getAllByText("1", { selector: ".stat-number" })).toHaveLength(2);
     expect(screen.getByText("Olá, Ana 👋")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Retornos manuais pendentes" })).toBeInTheDocument();
+    expect(screen.getByText(/Esta lista não programa mensagens automáticas da IA/)).toBeInTheDocument();
   });
 
   it("shows how many people received an automatic follow-up today", async () => {
