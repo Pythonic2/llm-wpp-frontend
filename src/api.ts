@@ -16,6 +16,7 @@ import type {
   WhatsAppNumber,
   WhatsAppNumberInput,
   Order,
+  NotificationSummary,
   EmbeddedSignupConfig,
 } from "./types";
 
@@ -182,6 +183,15 @@ export async function setContactFollowUpConsent(companyId: string, contactId: nu
 export async function getDashboard(companyId: string): Promise<Dashboard> {
   const { data } = await http.get<Dashboard>(companyPath(companyId, "dashboard/"));
   return data;
+}
+
+export async function getNotifications(companyId: string): Promise<NotificationSummary> {
+  const { data } = await http.get<NotificationSummary>(companyPath(companyId, "notifications/"));
+  return data;
+}
+
+export async function markConversationRead(companyId: string, conversationId: number, messageId: number): Promise<void> {
+  await http.post(companyPath(companyId, `conversations/${conversationId}/read/`), { message_id: messageId });
 }
 
 export async function listConversations(

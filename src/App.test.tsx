@@ -24,6 +24,7 @@ vi.mock("./api", async () => {
     assignOrderCatalogItem: vi.fn(),
     getAIUsage: vi.fn(),
     getDashboard: vi.fn(),
+    getNotifications: vi.fn(),
     listContacts: vi.fn(),
     getContact: vi.fn(),
     createContact: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("./api", async () => {
     listConversations: vi.fn(),
     getConversation: vi.fn(),
     listMessages: vi.fn(),
+    markConversationRead: vi.fn(),
     conversationAction: vi.fn(),
     updateConversation: vi.fn(),
     sendMessage: vi.fn(),
@@ -116,6 +118,8 @@ describe("Gest Tech protected app", () => {
     vi.mocked(api.listCompanies).mockResolvedValue([company]);
     vi.mocked(api.logout).mockResolvedValue();
     vi.mocked(api.getDashboard).mockResolvedValue(dashboard);
+    vi.mocked(api.getNotifications).mockResolvedValue({ pending_orders: 0, latest_pending_order: null, unread_messages: 0, unread_conversations: 0 });
+    vi.mocked(api.markConversationRead).mockResolvedValue();
     vi.mocked(api.getCompany).mockResolvedValue({
       ...company,
       integrations: {
@@ -245,6 +249,66 @@ describe("Gest Tech protected app", () => {
     expect(screen.getByText("Olá, Ana 👋")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Retornos manuais pendentes" })).toBeInTheDocument();
     expect(screen.getByText(/Esta lista não programa mensagens automáticas da IA/)).toBeInTheDocument();
+  });
+
+  it("shows pending-order and unread-message badges, then announces a newly arrived order", async () => {
+    vi.mocked(api.getNotifications).mockResolvedValue({
+      pending_orders: 2, unread_messages: 3, unread_conversations: 1,
+      latest_pending_order: { id: "old-order", customer_name: "Cliente antigo", created_at: "2026-12-08T10:00:00Z" },
+    });
+    const { client } = renderApp("/dashboard");
+    expect(await screen.findByLabelText("2 pedidos aguardando aprovação")).toBeInTheDocument();
+    expect(screen.getByLabelText("3 mensagens não lidas")).toBeInTheDocument();
+    expect(screen.queryByText("Novo pedido de Cliente antigo")).not.toBeInTheDocument();
+
+    vi.mocked(api.getNotifications).mockResolvedValue({
+      pending_orders: 3, unread_messages: 3, unread_conversations: 1,
+      latest_pending_order: { id: "new-order", customer_name: "Maria", created_at: "2026-12-08T10:05:00Z" },
+    });
+    await act(async () => { await client.invalidateQueries({ queryKey: ["notifications", company.id] }); });
+    expect(await screen.findByText("Novo pedido de Maria")).toBeInTheDocument();
+    expect(screen.getByLabelText("3 pedidos aguardando aprovação")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Fechar aviso de pedido"));
+    expect(screen.queryByText("Novo pedido de Maria")).not.toBeInTheDocument();
+  });
+
+  it("marks only visible inbound messages in human service as read", async () => {
+    const base = await api.getConversation(company.id, 7);
+    const human = { ...base, ai_paused: true, ai_paused_at: "2026-12-08T10:00:00Z", unread_count: 1 };
+    vi.mocked(api.getConversation).mockResolvedValue(human);
+    vi.mocked(api.listConversations).mockResolvedValue({ count: 1, next: null, previous: null, results: [human] });
+    vi.mocked(api.listMessages).mockResolvedValue({ count: 1, next: null, previous: null, results: [{
+      id: 42, external_id: "wamid.new", direction: "in", message_type: "text", text: "Preciso de ajuda",
+      status: "received", ai_status: "na", response_to: null, created_at: "2026-12-08T10:05:00Z",
+    }] });
+    renderApp("/inbox?conversation=7");
+    await waitFor(() => expect(api.markConversationRead).toHaveBeenCalledWith(company.id, 7, 42));
+  });
+
+  it("keeps a new message unread while the attendant is scrolled up", async () => {
+    const base = await api.getConversation(company.id, 7);
+    const human = { ...base, ai_paused: true, ai_paused_at: "2026-12-08T10:00:00Z" };
+    vi.mocked(api.getConversation).mockResolvedValue(human);
+    vi.mocked(api.listConversations).mockResolvedValue({ count: 1, next: null, previous: null, results: [human] });
+    const { client, container } = renderApp("/inbox?conversation=7");
+    await waitFor(() => expect(api.listMessages).toHaveBeenCalled());
+    await waitFor(() => expect(container.querySelector(".message-list")).not.toBeNull());
+    const messageList = container.querySelector(".message-list") as HTMLElement;
+    Object.defineProperties(messageList, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 200 },
+      scrollTop: { configurable: true, writable: true, value: 0 },
+    });
+    fireEvent.scroll(messageList);
+    vi.mocked(api.listMessages).mockResolvedValue({ count: 1, next: null, previous: null, results: [{
+      id: 43, external_id: "wamid.after-scroll", direction: "in", message_type: "text", text: "Nova mensagem",
+      status: "received", ai_status: "na", response_to: null, created_at: "2026-12-08T10:06:00Z",
+    }] });
+    await act(async () => { await client.invalidateQueries({ queryKey: ["messages", company.id, 7] }); });
+    expect(api.markConversationRead).not.toHaveBeenCalled();
+    messageList.scrollTop = 800;
+    fireEvent.scroll(messageList);
+    await waitFor(() => expect(api.markConversationRead).toHaveBeenCalledWith(company.id, 7, 43));
   });
 
   it("shows how many people received an automatic follow-up today", async () => {

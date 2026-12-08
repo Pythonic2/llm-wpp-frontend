@@ -79,6 +79,7 @@ import {
   getCompany,
   getConversation,
   getDashboard,
+  getNotifications,
   getAIUsage,
   getMessageAttempt,
   getNumber,
@@ -97,6 +98,7 @@ import {
   listMediaCategories,
   listMembers,
   listMessages,
+  markConversationRead,
   listNumbers,
   login,
   idempotencyKey,
@@ -142,6 +144,7 @@ import type {
   WhatsAppNumber,
   WhatsAppNumberInput,
   Order,
+  NotificationSummary,
 } from "./types";
 import { formatDate, formatPhone, formatTime } from "./format";
 import { loadFacebookSdk, launchEmbeddedSignup } from "./facebookSignup";
@@ -152,6 +155,7 @@ import { TeamInviteAcceptPage } from "./TeamInvite";
 import { ConfirmProvider } from "./ConfirmDialog";
 import { useConfirm } from "./ConfirmContext";
 import { TourGuide } from "./TourGuide";
+import "./notifications.css";
 
 const AppContext = createContext<{
   session: Session;
@@ -428,6 +432,31 @@ function AppShell({ children }: PropsWithChildren) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [companyMenuOpen, setCompanyMenuOpen] = useState(false);
   const [logoutError, setLogoutError] = useState<unknown>(null);
+  const notifications = useQuery({
+    queryKey: ["notifications", company?.id],
+    queryFn: () => getNotifications(company?.id ?? ""),
+    enabled: !!company?.id,
+    refetchInterval: 15_000,
+  });
+  const lastOrderRef = useRef<{ companyId: string; order: NotificationSummary["latest_pending_order"] } | null>(null);
+  const [newOrder, setNewOrder] = useState<NotificationSummary["latest_pending_order"]>(null);
+  useEffect(() => {
+    if (!company?.id || !notifications.data) return;
+    const latest = notifications.data.latest_pending_order;
+    const previous = lastOrderRef.current;
+    if (previous?.companyId === company.id && latest && latest.id !== previous.order?.id &&
+      (!previous.order || Date.parse(latest.created_at) > Date.parse(previous.order.created_at))) {
+      setNewOrder(latest);
+    } else if (previous?.companyId !== company.id) {
+      setNewOrder(null);
+    }
+    lastOrderRef.current = { companyId: company.id, order: latest };
+  }, [company?.id, notifications.data]);
+  useEffect(() => {
+    if (!newOrder) return;
+    const timer = window.setTimeout(() => setNewOrder(null), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [newOrder]);
   const renewal = useQuery({
     queryKey: queryKeys.sessionRenewal,
     queryFn: refreshSession,
@@ -466,6 +495,8 @@ function AppShell({ children }: PropsWithChildren) {
           {items.map(({ to, label, icon: Icon }) => (
             <NavLink end to={to} className={({ isActive }) => `nav-item ${isActive ? "nav-active" : ""}`} key={to} onClick={() => setMenuOpen(false)}>
               <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
+              {to === "/orders" && !!notifications.data?.pending_orders && <span className="nav-count" aria-label={`${notifications.data.pending_orders} pedidos aguardando aprovação`}>{notifications.data.pending_orders > 99 ? "99+" : notifications.data.pending_orders}</span>}
+              {to === "/inbox" && !!notifications.data?.unread_messages && <span className="nav-count" aria-label={`${notifications.data.unread_messages} mensagens não lidas`}>{notifications.data.unread_messages > 99 ? "99+" : notifications.data.unread_messages}</span>}
             </NavLink>
           ))}
         </nav>
@@ -488,6 +519,7 @@ function AppShell({ children }: PropsWithChildren) {
           </div>
         </header>
         <main className="main-content">
+          {newOrder && <div className="order-toast" role="status"><ShoppingCart size={18} /><Link to="/orders" onClick={() => setNewOrder(null)}><strong>Novo pedido de {newOrder.customer_name}</strong><span>Ver pedido aguardando aprovação</span></Link><button type="button" aria-label="Fechar aviso de pedido" onClick={() => setNewOrder(null)}><X size={16} /></button></div>}
           {logoutError !== null && <ErrorNotice error={logoutError} retry={() => logoutMutation.mutate()} />}
           {renewal.isError && <ErrorNotice error={renewal.error} retry={() => void renewal.refetch()} />}
           {children}
@@ -615,6 +647,7 @@ function InboxPage() {
   const messageListRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const followLatestRef = useRef(true);
+  const [atLatest, setAtLatest] = useState(true);
   const scrollConversationIdRef = useRef<number | null>(null);
   const olderMessagesAnchorRef = useRef<{ top: number; height: number } | null>(null);
   const [search, setSearch] = useState("");
@@ -624,6 +657,12 @@ function InboxPage() {
   const [numberId, setNumberId] = useState("");
   const [hideClosed, setHideClosed] = useState(true);
   const [page, setPage] = useState(1);
+  const [pageVisible, setPageVisible] = useState(document.visibilityState === "visible");
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const message = selectedId ? drafts[selectedId] ?? "" : "";
   const setMessage = (value: string | ((current: string) => string), conversationId = selectedId) => {
@@ -707,6 +746,30 @@ function InboxPage() {
     void messageQuery.fetchPreviousPage();
   };
   const queryClient = useQueryClient();
+  const lastReadRequestedRef = useRef<{ conversationId: number; messageId: number } | null>(null);
+  const { mutate: markReadMessage } = useMutation({
+    mutationFn: ({ conversationId, messageId }: { conversationId: number; messageId: number }) =>
+      markConversationRead(companyId, conversationId, messageId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["notifications", companyId] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations", companyId] });
+    },
+    onError: (_error, variables) => {
+      if (lastReadRequestedRef.current?.conversationId === variables.conversationId &&
+        lastReadRequestedRef.current.messageId === variables.messageId) lastReadRequestedRef.current = null;
+    },
+  });
+  useEffect(() => {
+    if (!pageVisible || !atLatest || !selectedId || !selected?.ai_paused || selected.status === "closed" || !messageQuery.data) return;
+    const latest = messageQuery.data.pages.flatMap((page) => page.results)
+      .filter((item) => item.direction === "in" &&
+        (!selected.ai_paused_at || Date.parse(item.created_at) >= Date.parse(selected.ai_paused_at)))
+      .reduce((max, item) => Math.max(max, item.id), 0);
+    if (!latest || (lastReadRequestedRef.current?.conversationId === selectedId &&
+      lastReadRequestedRef.current.messageId >= latest)) return;
+    lastReadRequestedRef.current = { conversationId: selectedId, messageId: latest };
+    markReadMessage({ conversationId: selectedId, messageId: latest });
+  }, [pageVisible, atLatest, selectedId, selected?.ai_paused, selected?.ai_paused_at, selected?.status, messageQuery.data, markReadMessage]);
   const refreshConversation = (conversationId = selectedId) => {
     void queryClient.invalidateQueries({ queryKey: ["conversations", companyId] });
     if (conversationId) {
@@ -895,6 +958,7 @@ function InboxPage() {
   });
   useEffect(() => {
     setSelectedId(requestedId);
+    setAtLatest(true);
   }, [requestedId]);
   useEffect(() => {
     if (!initialSelection.current && !selectedId && conversations.length) {
@@ -910,6 +974,7 @@ function InboxPage() {
   const selectConversation = (id: number | null) => {
     initialSelection.current = true;
     setSelectedId(id);
+    setAtLatest(true);
     if (id === null) {
       setSearchParams({}, { replace: true });
     } else {
@@ -937,7 +1002,7 @@ function InboxPage() {
           <div className="conversation-items">
             {list.isPending ? <Loading label="Buscando conversas…" /> : list.isError ? <ErrorNotice error={list.error} retry={() => void list.refetch()} /> : conversations.length ? conversations.map((item) => <button className={`conversation-item ${item.id === selectedId ? "conversation-selected" : ""}`} key={item.id} onClick={() => selectConversation(item.id)}>
               <span className="contact-avatar">{(item.contact.name || item.contact.phone || "?").slice(0, 1).toUpperCase()}</span>
-              <span className="conversation-copy"><span className="conversation-line"><strong>{item.contact.name || formatPhone(item.contact.phone || item.contact.wa_id)}</strong><small>{formatTime(item.last_message_at || item.created_at)}</small></span><span className="conversation-preview">{item.lead_stage || formatPhone(item.contact.phone || item.contact.wa_id)}</span><span className="conversation-tags"><Badge tone={item.ai_paused ? "peach" : "green"}>{item.ai_paused ? "Humano" : "IA"}</Badge><Badge tone={item.status === "closed" ? "neutral" : "brand"}>{statusLabel[item.status]}</Badge>{item.lead_temperature && item.lead_temperature !== "unknown" && <span className={`temperature-pill temperature-${item.lead_temperature}`}>{temperatureLabel[item.lead_temperature]}</span>}</span><span className="conversation-assignee">{item.assigned_to ? `Atendente: ${displayName(item.assigned_to)}` : "Sem responsável"}</span></span>
+              <span className="conversation-copy"><span className="conversation-line"><strong>{item.contact.name || formatPhone(item.contact.phone || item.contact.wa_id)}</strong><small>{formatTime(item.last_message_at || item.created_at)}</small></span><span className="conversation-preview">{item.lead_stage || formatPhone(item.contact.phone || item.contact.wa_id)}</span><span className="conversation-tags"><Badge tone={item.ai_paused ? "peach" : "green"}>{item.ai_paused ? "Humano" : "IA"}</Badge><Badge tone={item.status === "closed" ? "neutral" : "brand"}>{statusLabel[item.status]}</Badge>{item.lead_temperature && item.lead_temperature !== "unknown" && <span className={`temperature-pill temperature-${item.lead_temperature}`}>{temperatureLabel[item.lead_temperature]}</span>}{!!item.unread_count && <span className="conversation-unread" aria-label={`${item.unread_count} mensagens não lidas`}>{item.unread_count > 99 ? "99+" : item.unread_count}</span>}</span><span className="conversation-assignee">{item.assigned_to ? `Atendente: ${displayName(item.assigned_to)}` : "Sem responsável"}</span></span>
             </button>) : <Empty icon={MessageCircle} title="Nenhuma conversa" text="Ajuste os filtros ou aguarde novas mensagens." />}
           </div>
           {list.data && <Pagination page={page} count={list.data.count} onPage={setPage} />}
@@ -950,6 +1015,7 @@ function InboxPage() {
           <div className="message-list" ref={messageListRef} onScroll={(event) => {
             const element = event.currentTarget;
             followLatestRef.current = element.scrollHeight - element.scrollTop - element.clientHeight <= 80;
+            setAtLatest(followLatestRef.current);
           }}>
             {messageQuery.isPending ? <Loading label="Carregando mensagens…" /> : messageQuery.isError ? <ErrorNotice error={messageQuery.error} retry={() => void messageQuery.refetch()} /> : <>
               {messageQuery.hasPreviousPage && <button className="load-older" disabled={messageQuery.isFetchingPreviousPage} onClick={loadOlderMessages}>{messageQuery.isFetchingPreviousPage ? <LoaderCircle className="spin" size={14} /> : <Clock3 size={14} />} Carregar mensagens anteriores</button>}
@@ -1694,6 +1760,7 @@ function OrdersPage() {
     queryKey: ["orders", companyId, status],
     queryFn: () => listOrders(companyId, status),
     enabled: !!companyId,
+    refetchInterval: 15_000,
   });
   const decision = useMutation({
     mutationFn: ({ order, action }: { order: Order; action: "approve" | "reject" | "notify" }) =>
@@ -1702,6 +1769,7 @@ function OrdersPage() {
       setFeedback(result.customer_notice_status === "sent" ? "Decisão registrada e cliente avisado." :
         result.customer_notice_error || "Decisão registrada. Confira o estado do aviso ao cliente.");
       await queryClient.invalidateQueries({ queryKey: ["orders", companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["notifications", companyId] });
     },
     onError: (error: unknown) => setFeedback(errorMessage(error)),
   });

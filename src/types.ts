@@ -64,6 +64,7 @@ export interface Contact {
 }
 
 export interface Conversation {
+  unread_count?: number;
   business_unit_id?: string | null;
   id: number;
   contact: Contact;
@@ -133,6 +134,13 @@ export interface Dashboard {
   warm_follow_up_unknown_today?: number;
   warm_follow_up_attempts?: Array<{ id: number; conversation_id: number; contact_name: string; status: string; created_at: string }>;
   recent_conversations: Conversation[];
+}
+
+export interface NotificationSummary {
+  pending_orders: number;
+  latest_pending_order: { id: string; customer_name: string; created_at: string } | null;
+  unread_messages: number;
+  unread_conversations: number;
 }
 
 export interface KnowledgeBase {
