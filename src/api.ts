@@ -185,6 +185,11 @@ export async function getDashboard(companyId: string): Promise<Dashboard> {
   return data;
 }
 
+export function companyEventsUrl(companyId: string): string {
+  const root = new URL(baseURL.endsWith("/") ? baseURL : `${baseURL}/`, window.location.origin);
+  return new URL(`companies/${encodeURIComponent(companyId)}/events/`, root).toString();
+}
+
 export async function getNotifications(companyId: string): Promise<NotificationSummary> {
   const { data } = await http.get<NotificationSummary>(companyPath(companyId, "notifications/"));
   return data;
@@ -647,6 +652,85 @@ export async function assignOrderCatalogItem(companyId: string, orderId: string,
 
 export async function decideOrder(companyId: string, orderId: string, action: "approve" | "reject" | "notify") {
   const { data } = await http.post<Order>(companyPath(companyId, `orders/${orderId}/${action}/`));
+  return data;
+}
+
+export interface PaymentIntegration {
+  provider: "asaas" | "mercado_pago";
+  environment: "sandbox" | "production";
+  state: "connected" | "disconnected" | "review";
+  credential_hint: string;
+  account_id: string;
+  account_name: string;
+  validated_at: string | null;
+  is_default: boolean;
+  webhook_ready: boolean;
+  payments_enabled: boolean;
+  send_payment_confirmation: boolean;
+}
+
+export async function listPaymentIntegrations(companyId: string) {
+  const { data } = await http.get<PaymentIntegration[]>(companyPath(companyId, "payment-integrations/"));
+  return data;
+}
+
+export async function getCheckoutBranding(companyId: string) {
+  const { data } = await http.get<{ checkout_logo_asset_id: string | null }>(companyPath(companyId, "payment-integrations/branding/"));
+  return data;
+}
+
+export async function saveCheckoutBranding(companyId: string, assetId: string) {
+  const { data } = await http.post<{ checkout_logo_asset_id: string | null }>(companyPath(companyId, "payment-integrations/"),
+    { action: "branding", checkout_logo_asset_id: assetId });
+  return data;
+}
+
+export async function paymentIntegrationAction(companyId: string, payload: Record<string, string>) {
+  const { data } = await http.post<PaymentIntegration>(companyPath(companyId, "payment-integrations/"), payload);
+  return data;
+}
+
+export async function startMercadoPagoOAuth(companyId: string) {
+  const { data } = await http.post<{ url: string }>(companyPath(companyId, "payment-integrations/mercado-pago/start/"));
+  return data;
+}
+
+export async function reviewOrder(companyId: string, orderId: string, payload: Record<string, unknown>) {
+  const { data } = await http.patch<Order>(companyPath(companyId, `orders/${orderId}/`), payload);
+  return data;
+}
+
+export async function orderCheckoutAction(companyId: string, orderId: string, action: "link" | "send" | "resend" | "status" | "cancel") {
+  const { data } = await http.post<{ checkout_url: string; checkout_state: string; notice_status: string; notice_error: string }>(companyPath(companyId, `orders/${orderId}/checkout/${action}/`));
+  return data;
+}
+
+export async function getOrderSendHistory(companyId: string, orderId: string) {
+  const { data } = await http.post<{ messages: Array<{ id: number; status: string; created_at: string; sent_at: string | null }> }>(
+    companyPath(companyId, `orders/${orderId}/checkout/history/`));
+  return data.messages;
+}
+
+export interface PublicOrderCheckout {
+  order_number: string;
+  company_name: string;
+  logo_url: string;
+  customer_name: string;
+  contact_whatsapp: string;
+  items: Array<{ name: string; kind: string; description?: string; quantity: string; unit_price: string; line_total: string; image_url?: string }>;
+  subtotal: string;
+  discount_amount: string;
+  surcharge_amount: string;
+  shipping_amount: string;
+  total: string;
+  payment_method: "pix" | "credit_card";
+  installments: number;
+  status: string;
+  provider_url: string;
+}
+
+export async function getPublicOrderCheckout(token: string) {
+  const { data } = await http.get<PublicOrderCheckout>(`/public/orders/${token}/`);
   return data;
 }
 

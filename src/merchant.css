@@ -1,0 +1,23 @@
+.order-review-editor { margin-top: 1rem; display: grid; gap: 1rem; }
+.order-review-editor h3 { margin: 0; }
+.order-review-line { padding: 1rem; display: grid; gap: .75rem; }
+.order-review-line blockquote { margin: 0; padding: .7rem 1rem; border-left: 3px solid #7464e8; background: #f5f3ff; border-radius: .35rem; font-size: .9rem; }
+.order-review-editor label, .payment-provider-card label { display: grid; gap: .35rem; font-size: .85rem; }
+.order-review-editor label:has(input[type=checkbox]) { display: flex; align-items: center; }
+.order-review-editor input, .order-review-editor select, .order-review-editor textarea, .payment-provider-card input, .payment-provider-card select { width: 100%; padding: .55rem; border: 1px solid #d9def0; border-radius: .45rem; background: white; color: #172653; }
+.order-review-editor input[type=checkbox] { width: auto; }
+.order-review-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.payment-provider-card { padding: 1.2rem; display: grid; align-content: start; gap: .7rem; }
+.payment-provider-card h3, .payment-provider-card p { margin: 0; }
+.payment-provider-logo { width: fit-content; border-radius: .5rem; padding: .45rem .75rem; font-weight: 800; }
+.payment-provider-logo-mp { background: #e2f5ff; color: #0063ae; }
+.payment-provider-logo-asaas { background: #e5f4ff; color: #0076b8; }
+.public-order { min-height: 100vh; background: #f3f5ff; padding: clamp(1rem, 4vw, 3rem); color: #172653; }
+.public-order-card { max-width: 760px; margin: auto; padding: clamp(1.2rem, 4vw, 2.5rem); }
+.public-order-logo { display: block; max-width: 180px; max-height: 92px; object-fit: contain; margin: 1rem 0; }
+.public-order-card ul { list-style: none; padding: 0; }
+.public-order-card li, .public-order-totals p { display: flex; justify-content: space-between; gap: 1rem; padding: .8rem 0; border-bottom: 1px solid #e4e8f3; }
+.public-order-image { width: 72px; height: 72px; object-fit: cover; border-radius: .6rem; flex: none; }
+.public-order-description { display: block; color: #67718b; margin-top: .3rem; }
+.public-order-grand-total { font-size: 1.25rem; }
+@media (max-width: 620px) { .order-review-numbers { grid-template-columns: 1fr; } .public-order-card li { align-items: flex-start; } }

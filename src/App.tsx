@@ -122,9 +122,6 @@ import {
   uploadDocuments,
   getEmbeddedSignupConfig,
   completeEmbeddedSignup,
-  listOrders,
-  decideOrder,
-  assignOrderCatalogItem,
 } from "./api";
 import type {
   Company,
@@ -143,18 +140,20 @@ import type {
   Session,
   WhatsAppNumber,
   WhatsAppNumberInput,
-  Order,
   NotificationSummary,
 } from "./types";
 import { formatDate, formatPhone, formatTime } from "./format";
 import { loadFacebookSdk, launchEmbeddedSignup } from "./facebookSignup";
 import { CatalogPage, SalesPage, FinancePage, CommercialSettings, CommercialSummary } from "./Commercial";
-import { listCatalog } from "./commercialApi";
+import { MerchantOrders } from "./MerchantOrders";
+import { PaymentIntegrations } from "./PaymentIntegrations";
+import { PublicOrder } from "./PublicOrder";
 import { LandingPage, SignupPage, CheckoutStatusPage, VerifyEmailPage, AddCompanyPage, AddNumberPage, SubscriptionsPage } from "./Billing";
 import { TeamInviteAcceptPage } from "./TeamInvite";
 import { ConfirmProvider } from "./ConfirmDialog";
 import { useConfirm } from "./ConfirmContext";
 import { TourGuide } from "./TourGuide";
+import { useCompanyLiveUpdates } from "./liveUpdates";
 import "./notifications.css";
 
 const AppContext = createContext<{
@@ -429,6 +428,7 @@ function AppShell({ children }: PropsWithChildren) {
   const { session, company, selectCompany } = useApp();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  useCompanyLiveUpdates(company?.id, queryClient);
   const [menuOpen, setMenuOpen] = useState(false);
   const [companyMenuOpen, setCompanyMenuOpen] = useState(false);
   const [logoutError, setLogoutError] = useState<unknown>(null);
@@ -436,7 +436,6 @@ function AppShell({ children }: PropsWithChildren) {
     queryKey: ["notifications", company?.id],
     queryFn: () => getNotifications(company?.id ?? ""),
     enabled: !!company?.id,
-    refetchInterval: 15_000,
   });
   const lastOrderRef = useRef<{ companyId: string; order: NotificationSummary["latest_pending_order"] } | null>(null);
   const [newOrder, setNewOrder] = useState<NotificationSummary["latest_pending_order"]>(null);
@@ -532,7 +531,7 @@ function AppShell({ children }: PropsWithChildren) {
 function DashboardPage() {
   const { company, session } = useApp();
   const id = company?.id ?? "";
-  const query = useQuery({ queryKey: queryKeys.dashboard(id), queryFn: () => getDashboard(id), enabled: !!id, refetchInterval: 30_000 });
+  const query = useQuery({ queryKey: queryKeys.dashboard(id), queryFn: () => getDashboard(id), enabled: !!id });
   if (query.isPending) return <Loading label="Preparando seu painel…" />;
   if (query.isError) return <ErrorNotice error={query.error} retry={() => void query.refetch()} />;
   const data = query.data;
@@ -695,7 +694,6 @@ function InboxPage() {
     queryKey: queryKeys.conversations(companyId, filters),
     queryFn: () => listConversations(companyId, filters),
     enabled: !!companyId,
-    refetchInterval: 15_000,
   });
   const conversations = list.data?.results ?? EMPTY_CONVERSATIONS;
   const selectedFromList = conversations.find((item) => item.id === selectedId) ?? null;
@@ -703,7 +701,6 @@ function InboxPage() {
     queryKey: ["conversation", companyId, selectedId],
     queryFn: () => getConversation(companyId, selectedId ?? 0),
     enabled: !!companyId && !!selectedId,
-    refetchInterval: 15_000,
   });
   const selected = conversationDetail.data ?? selectedFromList;
   const messageQuery = useInfiniteQuery({
@@ -715,7 +712,7 @@ function InboxPage() {
     enabled: !!selectedId && !!companyId,
     refetchInterval: sendPreview?.phase === "sending" && sendPreview.conversationId === selectedId
       ? false : unresolvedSend && unresolvedMessageId && pendingSendRef.current?.conversationId === selectedId
-        ? 1_000 : 5_000,
+        ? 1_000 : false,
   });
   const templates = useQuery({
     queryKey: ["conversation-templates", companyId, selectedId],
@@ -1699,101 +1696,9 @@ function TeamPage() {
   </div>;
 }
 
-function OrderCatalogPicker({ companyId, order, open, onOpen, onClose }: {
-  companyId: string; order: Order; open: boolean; onOpen: () => void; onClose: () => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState("");
-  const queryClient = useQueryClient();
-  const catalog = useQuery({
-    queryKey: ["order-catalog", companyId, order.business_unit_id, search],
-    queryFn: () => listCatalog(companyId, {
-      page_size: 100, ...(search ? { search } : {}),
-      ...(order.business_unit_id ? { business_unit_id: order.business_unit_id } : {}),
-    }),
-    enabled: open,
-  });
-  const save = useMutation({
-    mutationFn: () => assignOrderCatalogItem(companyId, order.id, selectedId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["orders", companyId] });
-      onClose();
-    },
-  });
-  const options = catalog.data?.results.filter(item => item.is_active &&
-    (!order.business_unit_id || item.business_unit_id === order.business_unit_id)) ?? [];
-  return <div className="order-catalog-picker">
-    <button type="button" className="button button-secondary button-small" onClick={() => {
-      if (open) onClose(); else {
-        setSearch("");
-        setSelectedId(order.items[0]?.catalog_item_id ?? "");
-        onOpen();
-      }
-    }}>{open ? "Fechar seleção" : order.items.length ? "Alterar item do catálogo" : "Associar item do catálogo"}</button>
-    {open && <form onSubmit={event => { event.preventDefault(); if (selectedId) save.mutate(); }}>
-      <label>Buscar item do catálogo<input type="search" value={search} onChange={event => { setSearch(event.target.value); setSelectedId(""); }} placeholder="Nome do produto ou serviço" /></label>
-      {catalog.isPending ? <Loading /> : catalog.isError ? <p role="alert">{errorMessage(catalog.error)}</p> : <>
-        <label>Item do catálogo<select value={selectedId} onChange={event => setSelectedId(event.target.value)}><option value="">Selecione um item ativo</option>{options.map(item => <option key={item.id} value={item.id}>{item.name} · {item.kind === "service" ? "Serviço" : "Produto"}</option>)}</select></label>
-        {!options.length && <p className="settings-note">Nenhum item ativo nesta unidade. Cadastre ou ajuste o catálogo antes de aprovar.</p>}
-        {catalog.data && catalog.data.count > 100 && <p className="settings-note">Refine a busca para encontrar o item desejado.</p>}
-        <button className="button button-primary button-small" type="submit" disabled={!selectedId || save.isPending}>{save.isPending ? "Salvando…" : "Salvar item"}</button>
-      </>}
-      {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
-    </form>}
-  </div>;
-}
-
 function OrdersPage() {
   const { company } = useApp();
-  const companyId = company?.id ?? "";
-  const canDecide = roleCanManage(company?.role);
-  const notificationSettings = useQuery({
-    queryKey: queryKeys.company(companyId),
-    queryFn: () => getCompany(companyId),
-    enabled: !!companyId && canDecide,
-  });
-  const queryClient = useQueryClient();
-  const [status, setStatus] = useState("awaiting_approval");
-  const [feedback, setFeedback] = useState("");
-  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
-  const query = useQuery({
-    queryKey: ["orders", companyId, status],
-    queryFn: () => listOrders(companyId, status),
-    enabled: !!companyId,
-    refetchInterval: 15_000,
-  });
-  const decision = useMutation({
-    mutationFn: ({ order, action }: { order: Order; action: "approve" | "reject" | "notify" }) =>
-      decideOrder(companyId, order.id, action),
-    onSuccess: async (result) => {
-      setFeedback(result.customer_notice_status === "sent" ? "Decisão registrada e cliente avisado." :
-        result.customer_notice_error || "Decisão registrada. Confira o estado do aviso ao cliente.");
-      await queryClient.invalidateQueries({ queryKey: ["orders", companyId] });
-      await queryClient.invalidateQueries({ queryKey: ["notifications", companyId] });
-    },
-    onError: (error: unknown) => setFeedback(errorMessage(error)),
-  });
-  const statusLabel: Record<string, string> = {
-    awaiting_approval: "Aguardando aprovação", approved: "Aprovado", rejected: "Rejeitado", cancelled: "Cancelado",
-  };
-  return <div className="page-stack">
-    <PageTitle eyebrow="VALIDAÇÃO HUMANA" title="Pedidos" description="Pedidos preparados pela IA só são confirmados após uma decisão humana registrada." />
-    {canDecide && <p className="settings-note">{notificationSettings.data?.order_notifications_enabled ? "Avisos de novos pedidos ativados." : "Configure os avisos de novos pedidos."} <Link to="/settings">Cadastrar ou alterar o WhatsApp que recebe alertas de leads quentes e pedidos</Link></p>}
-    <div className="filter-row"><select aria-label="Status do pedido" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Todos</option><option value="awaiting_approval">Aguardando aprovação</option><option value="approved">Aprovados</option><option value="rejected">Rejeitados</option><option value="cancelled">Cancelados</option></select></div>
-    {feedback && <div className="settings-note">{feedback}</div>}
-    {query.isPending ? <Loading /> : query.isError ? <ErrorNotice error={query.error} retry={() => void query.refetch()} /> : query.data.results.length ? <div className="number-grid">{query.data.results.map((order) => <article className="panel number-card" key={order.id}>
-      <div className="number-card-head"><span className="number-icon"><ShoppingCart size={20} /></span><Badge tone={order.status === "awaiting_approval" ? "brand" : order.status === "approved" ? "green" : "neutral"}>{statusLabel[order.status]}</Badge></div>
-      <span className="eyebrow">PEDIDO {order.id.slice(0, 8).toUpperCase()}</span><h2>{order.customer_name || order.customer_phone}</h2>
-      {order.items.map((item, index) => <p key={`${item.name}-${index}`}>{item.quantity || "Quantidade não informada"} · {item.name}</p>)}
-      {canDecide && order.status === "awaiting_approval" && order.items.length <= 1 && <OrderCatalogPicker companyId={companyId} order={order} open={editingOrderId === order.id} onOpen={() => setEditingOrderId(order.id)} onClose={() => setEditingOrderId(null)} />}
-      {order.status === "awaiting_approval" && !order.items.length && <p className="settings-note">Associe um item do catálogo antes de aprovar. Confirme escopo e preço com o cliente.</p>}
-      {order.total && <p><strong>R$ {order.total}</strong></p>}{order.requested_for && <p>Prazo: {order.requested_for}</p>}{order.summary && <p>{order.summary}</p>}
-      {order.status !== "awaiting_approval" && <p role="status">Aviso ao cliente: {order.customer_notice_status === "sent" ? "Enviado" : order.customer_notice_status === "blocked" ? "Aguardando nova janela de atendimento" : order.customer_notice_status === "failed" ? "Falhou" : order.customer_notice_status === "unknown" ? "Resultado incerto; confira a conversa" : order.customer_notice_status === "sending" ? "Enviando" : "Não enviado"}. {order.customer_notice_error}</p>}
-      {canDecide && order.status === "awaiting_approval" && <div className="number-actions"><button className="button button-primary button-small" disabled={decision.isPending || !order.items.length || editingOrderId === order.id} onClick={() => decision.mutate({ order, action: "approve" })}><Check size={15} /> Aprovar</button><button className="button button-secondary button-small" disabled={decision.isPending} onClick={() => decision.mutate({ order, action: "reject" })}><X size={15} /> Rejeitar</button></div>}
-      {canDecide && ["approved", "rejected"].includes(order.status) && ["blocked", "failed", "not_sent"].includes(order.customer_notice_status) && <button className="button button-secondary button-small" disabled={decision.isPending} onClick={() => decision.mutate({ order, action: "notify" })}>Tentar avisar cliente</button>}
-      {canDecide && order.status === "approved" && <Link className="button button-secondary button-small" to={`/sales?order=${order.id}`}>Registrar venda deste pedido</Link>}
-    </article>)}</div> : <div className="panel empty-panel"><Empty icon={ShoppingCart} title="Nenhum pedido neste status" text="Pedidos identificados pela IA aparecerão aqui para validação humana." /></div>}
-  </div>;
+  return <MerchantOrders companyId={company?.id ?? ""} canDecide={roleCanManage(company?.role)} />;
 }
 
 function SettingsPage() {
@@ -1867,6 +1772,7 @@ function SettingsPage() {
     <section className="panel settings-card"><h2>Empresas e números</h2><p>Cada empresa é um espaço de trabalho para um segmento, com um número de WhatsApp incluído. Para outro segmento, contrate uma nova empresa. Para mais números neste segmento, adicione uma vaga à empresa atual.</p>{company?.role === "owner" && <Link className="button button-secondary" to="/companies/new">Adicionar empresa</Link>}</section>
     <section className="panel settings-card"><div className="settings-section-heading"><span className="settings-icon"><Building2 size={18} /></span><div><h2>Dados da empresa</h2><p>Identificação do espaço de trabalho.</p></div></div><div className="settings-fields"><label>Nome da empresa<input value={data.name} readOnly /></label><label>Identificador<input value={data.slug} readOnly /></label><label>Papel do usuário<input value={roleLabel[company?.role ?? "agent"]} readOnly /></label><label>Usuário<input value={session.user.username} readOnly /></label><label>ID da empresa<input value={data.id} readOnly /></label><label>Desde<input value={formatDate(data.created_at)} readOnly /></label></div><div className="settings-note"><Shield size={16} /> Os dados cadastrais são gerenciados pelo administrador do sistema.</div></section>
     <section className="panel settings-card"><div className="settings-section-heading"><span className="settings-icon"><ShoppingCart size={18} /></span><div><h2>Perfil comercial</h2><p>Produtos, serviços e configurações financeiras opcionais.</p></div></div><Link className="button button-secondary" to="/commercial-settings">Abrir configurações comerciais</Link></section>
+    {roleCanManage(data.role) && <PaymentIntegrations companyId={companyId} />}
     {company?.role === "owner" && <section className="panel settings-card"><h2>Assinatura do Gest Tech</h2><p>Consulte as assinaturas das suas empresas e a data de encerramento de cada período pago.</p><Link className="button button-secondary" to="/billing/subscriptions">Gerenciar assinatura</Link></section>}
     <section className="panel settings-card"><div className="settings-section-heading"><span className="settings-icon"><Sparkles size={18} /></span><div><h2>Integrações</h2><p>Conexões configuradas no servidor, sem exposição de credenciais.</p></div></div><div className="integration-row"><span className="integration-logo whats-logo"><MessageCircle size={19} /></span><span><strong>WhatsApp Cloud API</strong><small>{whatsappHistoryPending ? "Cloud API conectada por coexistência; histórico ainda em sincronização." : "Integração para envio e recebimento de mensagens."}</small></span><Badge tone={data.integrations?.whatsapp_configured ? "green" : "peach"}>{data.integrations?.whatsapp_configured ? "Configurada" : "Pendente"}</Badge></div><div className="integration-row"><span className="integration-logo gemini-logo"><Sparkles size={19} /></span><span><strong>Google Gemini</strong><small>Geração de respostas e embeddings para busca RAG.</small></span><Badge tone={data.integrations?.gemini_configured ? "green" : "peach"}>{data.integrations?.gemini_configured ? "Configurada" : "Pendente"}</Badge></div></section>
     {(session.user.is_superuser === true || session.user.is_staff === true) && <section className="panel settings-card"><div className="settings-section-heading"><span className="settings-icon"><Sparkles size={18} /></span><div><h2>Uso da IA nos últimos 30 dias</h2><p>Consumo registrado para esta empresa.</p></div></div>{aiUsage.isPending ? <Loading /> : aiUsage.isError ? <ErrorNotice error={aiUsage.error} retry={() => void aiUsage.refetch()} /> : <><p>{aiUsage.data.calls} chamadas · {aiUsage.data.total_tokens.toLocaleString("pt-BR")} tokens · custo estimado US$ {Number(aiUsage.data.estimated_cost_usd).toFixed(4)}</p><p className="settings-note">A estimativa depende dos preços de modelo configurados no servidor; zero não significa uso gratuito.</p></>}</section>}
@@ -1957,7 +1863,7 @@ export default function App() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const cachedSession = queryClient.getQueryData<Session>(queryKeys.session);
-  const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname);
+  const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname) || location.pathname.startsWith("/order/");
   const shouldCheckSession = !publicPage && (location.pathname !== "/login" || !!cachedSession);
   useEffect(() => {
     const onExpired = () => {
@@ -1975,7 +1881,7 @@ export default function App() {
     enabled: shouldCheckSession,
     staleTime: 5 * 60 * 1000,
   });
-  if (publicPage) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/signup" element={<SignupPage />} /><Route path="/checkout/status" element={<CheckoutStatusPage />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/invite/accept" element={<TeamInviteAcceptPage />} /></Routes>;
+  if (publicPage) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/signup" element={<SignupPage />} /><Route path="/checkout/status" element={<CheckoutStatusPage />} /><Route path="/order/:token" element={<PublicOrder />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/invite/accept" element={<TeamInviteAcceptPage />} /></Routes>;
   if (location.pathname === "/login" && !sessionQuery.data) return <LoginPage />;
   if (sessionQuery.isPending) return <div className="full-loading"><Loading label="Preparando seu espaço…" /></div>;
   if (sessionQuery.isError && !isSessionExpiredError(sessionQuery.error)) {

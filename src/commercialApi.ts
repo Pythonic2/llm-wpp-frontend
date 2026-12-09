@@ -28,6 +28,9 @@ export interface Breakdown { label: string; sales: number; amount: string; quant
 export interface FinanceDashboard {
   period: { from: string; to: string; interval: string }; confirmed_sales: number; registered_revenue: string;
   average_ticket: string; received_net: string; ai_assisted_sales: number; ai_assisted_revenue: string;
+  received_after_known_fees: string; provider_fees: string; outstanding_sales: string;
+  orders_awaiting_payment: number; orders_awaiting_payment_value: string;
+  order_payment_conversion: { approved: number; paid: number; rate_percent: string | null };
   cancelled_sales: number; cancelled_value: string; refunds: string;
   conversion: { rate_percent: string | null; converted: number; eligible: number; window_days: number; cohort_complete: boolean };
   opportunity_funnel: { eligible_conversations: number; currently_won: number; currently_lost: number; confirmed_within_30_days: number };
@@ -36,6 +39,7 @@ export interface FinanceDashboard {
   gross_margin_estimate: string | null; estimated_result: string | null; previous_period_revenue: string;
   revenue_change_percent: string | null; timeline: Breakdown[]; by_kind: Breakdown[]; by_category: Breakdown[];
   by_item: Breakdown[]; by_attendant: Breakdown[]; by_payment_method: Breakdown[];
+  by_gateway: Breakdown[]; by_unit: Breakdown[];
 }
 const path = (companyId: string, suffix: string) => companyPath(companyId, suffix);
 export async function listCategories(id: string) { return (await http.get<CatalogCategory[]>(path(id, "catalog/categories/"))).data; }

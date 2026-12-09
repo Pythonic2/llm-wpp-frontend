@@ -225,7 +225,16 @@ export interface Order {
   customer_name: string;
   customer_phone: string;
   status: OrderStatus;
-  items: Array<{ catalog_item_id?: string; name: string; quantity?: string; unit_price?: number | null }>;
+  items: Array<{ catalog_item_id?: string; name: string; kind?: "product" | "service"; quantity?: string; unit_price?: string | number | null; discount_amount?: string; surcharge_amount?: string; line_total?: string; evidence_message_id?: number | null; evidence_text?: string; source?: "ai" | "human"; confidence?: number; reviewed?: boolean }>;
+  subtotal?: string | null;
+  discount_amount?: string;
+  surcharge_amount?: string;
+  shipping_amount?: string;
+  payment_provider?: "" | "asaas" | "mercado_pago";
+  payment_method?: "" | "pix" | "credit_card";
+  installments?: number;
+  payment_expires_at?: string | null;
+  commercial_notes?: string;
   total: string | null;
   requested_for: string;
   notes: string;
@@ -235,6 +244,8 @@ export interface Order {
   customer_notice_status: "not_sent" | "sending" | "sent" | "failed" | "blocked" | "unknown";
   customer_notice_error: string;
   customer_notice_sent_at: string | null;
+  checkout_state?: string | null;
+  checkout_url?: string | null;
   created_at: string;
   updated_at: string;
 }

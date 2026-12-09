@@ -22,6 +22,8 @@ vi.mock("./api", async () => {
     logout: vi.fn(),
     getCompany: vi.fn(),
     assignOrderCatalogItem: vi.fn(),
+    listPaymentIntegrations: vi.fn(),
+    reviewOrder: vi.fn(),
     getAIUsage: vi.fn(),
     getDashboard: vi.fn(),
     getNotifications: vi.fn(),
@@ -119,6 +121,7 @@ describe("Gest Tech protected app", () => {
     vi.mocked(api.logout).mockResolvedValue();
     vi.mocked(api.getDashboard).mockResolvedValue(dashboard);
     vi.mocked(api.getNotifications).mockResolvedValue({ pending_orders: 0, latest_pending_order: null, unread_messages: 0, unread_conversations: 0 });
+    vi.mocked(api.listPaymentIntegrations).mockResolvedValue([]);
     vi.mocked(api.markConversationRead).mockResolvedValue();
     vi.mocked(api.getCompany).mockResolvedValue({
       ...company,
@@ -422,7 +425,7 @@ describe("Gest Tech protected app", () => {
     expect(await screen.findByRole("link", { name: /Cadastrar ou alterar o WhatsApp que recebe alertas/ })).toHaveAttribute("href", "/settings");
   });
 
-  it("requires human catalog association before approving a pending service order", async () => {
+  it("requires human review and payment settings before approving a pending service order", async () => {
     const order: Order = {
       id: "order-test", conversation: 7, contact_id: 8, customer_name: "Cliente",
       customer_phone: "5511999999999", status: "awaiting_approval", items: [], total: null,
@@ -433,21 +436,30 @@ describe("Gest Tech protected app", () => {
     };
     const item = { id: "item-test", business_unit_id: "unit-test", name: "Higienização de estofados",
       kind: "service", is_active: true } as CatalogItem;
+    const reviewed: Order = { ...order, items: [{ catalog_item_id: item.id, name: item.name, quantity: "1", unit_price: "180", reviewed: true }], total: "180.00", payment_provider: "asaas", payment_method: "pix" };
     vi.mocked(api.listOrders).mockResolvedValueOnce({ count: 1, next: null, previous: null, results: [order] })
-      .mockResolvedValue({ count: 1, next: null, previous: null, results: [{ ...order, items: [
-        { catalog_item_id: item.id, name: item.name, quantity: "" },
-      ] }] });
+      .mockResolvedValue({ count: 1, next: null, previous: null, results: [reviewed] });
     vi.mocked(commercialApi.listCatalog).mockResolvedValue({ count: 1, next: null, previous: null, results: [item] });
-    vi.mocked(api.assignOrderCatalogItem).mockResolvedValue({ ...order, items: [
-      { catalog_item_id: item.id, name: item.name, quantity: "" },
-    ] });
+    vi.mocked(api.listPaymentIntegrations).mockResolvedValue([{ provider: "asaas", environment: "sandbox", state: "connected", credential_hint: "", account_id: "", account_name: "", validated_at: null, is_default: true, webhook_ready: true, payments_enabled: true, send_payment_confirmation: false }]);
+    vi.mocked(api.reviewOrder).mockResolvedValue(reviewed);
     renderApp("/orders");
     expect(await screen.findByRole("button", { name: "Aprovar" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Associar item do catálogo" }));
-    const select = await screen.findByLabelText("Item do catálogo");
+    fireEvent.click(screen.getByRole("button", { name: "Conferir itens e pagamento" }));
+    const select = await screen.findByLabelText("Produto ou serviço");
+    await screen.findByRole("option", { name: /Higienização de estofados/ });
     fireEvent.change(select, { target: { value: item.id } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar item" }));
-    await waitFor(() => expect(api.assignOrderCatalogItem).toHaveBeenCalledWith(company.id, order.id, item.id));
+    fireEvent.change(screen.getByLabelText("Valor unitário (R$)"), { target: { value: "180" } });
+    fireEvent.click(screen.getByLabelText("Conferi a associação, quantidade e preço deste item"));
+    fireEvent.change(screen.getByLabelText("Conta financeira"), { target: { value: "asaas" } });
+    fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "pix" } });
+    expect(screen.getByLabelText("Produto ou serviço")).toHaveValue(item.id);
+    expect(screen.getByLabelText("Valor unitário (R$)")).toHaveValue(180);
+    expect(screen.getByLabelText("Conferi a associação, quantidade e preço deste item")).toBeChecked();
+    expect(screen.getByLabelText("Conta financeira")).toHaveValue("asaas");
+    expect(screen.getByLabelText("Forma de pagamento")).toHaveValue("pix");
+    expect(screen.getByRole("button", { name: "Salvar conferência e condições" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar conferência e condições" }));
+    await waitFor(() => expect(api.reviewOrder).toHaveBeenCalledWith(company.id, order.id, expect.objectContaining({ payment_provider: "asaas", payment_method: "pix" })));
     await waitFor(() => expect(screen.getByRole("button", { name: "Aprovar" })).toBeEnabled());
   });
 
