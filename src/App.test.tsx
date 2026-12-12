@@ -409,6 +409,8 @@ describe("Gest Tech protected app", () => {
       order_notifications_enabled: true,
       hot_lead_notification_phone: "+55 11 99999-9999",
     }));
+    expect(screen.getByRole("heading", { name: "Mercado Pago" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Asaas" })).not.toBeInTheDocument();
   });
 
   it("shows where to enable order alerts from the orders page", async () => {
@@ -436,11 +438,11 @@ describe("Gest Tech protected app", () => {
     };
     const item = { id: "item-test", business_unit_id: "unit-test", name: "Higienização de estofados",
       kind: "service", is_active: true } as CatalogItem;
-    const reviewed: Order = { ...order, items: [{ catalog_item_id: item.id, name: item.name, quantity: "1", unit_price: "180", reviewed: true }], total: "180.00", payment_provider: "asaas", payment_method: "pix" };
+    const reviewed: Order = { ...order, items: [{ catalog_item_id: item.id, name: item.name, quantity: "1", unit_price: "180", reviewed: true }], total: "180.00", payment_provider: "mercado_pago", payment_method: "pix" };
     vi.mocked(api.listOrders).mockResolvedValueOnce({ count: 1, next: null, previous: null, results: [order] })
       .mockResolvedValue({ count: 1, next: null, previous: null, results: [reviewed] });
     vi.mocked(commercialApi.listCatalog).mockResolvedValue({ count: 1, next: null, previous: null, results: [item] });
-    vi.mocked(api.listPaymentIntegrations).mockResolvedValue([{ provider: "asaas", environment: "sandbox", state: "connected", credential_hint: "", account_id: "", account_name: "", validated_at: null, is_default: true, webhook_ready: true, payments_enabled: true, send_payment_confirmation: false }]);
+    vi.mocked(api.listPaymentIntegrations).mockResolvedValue([{ provider: "mercado_pago", environment: "sandbox", state: "connected", credential_hint: "", account_id: "", account_name: "", validated_at: null, is_default: true, webhook_ready: true, payments_enabled: true, send_payment_confirmation: false }]);
     vi.mocked(api.reviewOrder).mockResolvedValue(reviewed);
     renderApp("/orders");
     expect(await screen.findByRole("button", { name: "Aprovar" })).toBeDisabled();
@@ -450,16 +452,16 @@ describe("Gest Tech protected app", () => {
     fireEvent.change(select, { target: { value: item.id } });
     fireEvent.change(screen.getByLabelText("Valor unitário (R$)"), { target: { value: "180" } });
     fireEvent.click(screen.getByLabelText("Conferi a associação, quantidade e preço deste item"));
-    fireEvent.change(screen.getByLabelText("Conta financeira"), { target: { value: "asaas" } });
+    fireEvent.change(screen.getByLabelText("Conta financeira"), { target: { value: "mercado_pago" } });
     fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "pix" } });
     expect(screen.getByLabelText("Produto ou serviço")).toHaveValue(item.id);
     expect(screen.getByLabelText("Valor unitário (R$)")).toHaveValue(180);
     expect(screen.getByLabelText("Conferi a associação, quantidade e preço deste item")).toBeChecked();
-    expect(screen.getByLabelText("Conta financeira")).toHaveValue("asaas");
+    expect(screen.getByLabelText("Conta financeira")).toHaveValue("mercado_pago");
     expect(screen.getByLabelText("Forma de pagamento")).toHaveValue("pix");
     expect(screen.getByRole("button", { name: "Salvar conferência e condições" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Salvar conferência e condições" }));
-    await waitFor(() => expect(api.reviewOrder).toHaveBeenCalledWith(company.id, order.id, expect.objectContaining({ payment_provider: "asaas", payment_method: "pix" })));
+    await waitFor(() => expect(api.reviewOrder).toHaveBeenCalledWith(company.id, order.id, expect.objectContaining({ payment_provider: "mercado_pago", payment_method: "pix" })));
     await waitFor(() => expect(screen.getByRole("button", { name: "Aprovar" })).toBeEnabled());
   });
 

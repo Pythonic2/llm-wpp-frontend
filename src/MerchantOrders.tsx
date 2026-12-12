@@ -18,7 +18,7 @@ const draftLine = (line?: Order["items"][number]): DraftLine => ({
 
 function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: Order; onDone: () => void }) {
   const [lines, setLines] = useState<DraftLine[]>(order.items.length ? order.items.map(draftLine) : [draftLine()]);
-  const [provider, setProvider] = useState<string>(order.payment_provider ?? "");
+  const [provider, setProvider] = useState<string>(order.payment_provider === "mercado_pago" ? "mercado_pago" : "");
   const [method, setMethod] = useState<string>(order.payment_method ?? "");
   const [installments, setInstallments] = useState(order.installments ?? 1);
   const [discount, setDiscount] = useState(order.discount_amount ?? "0");
@@ -30,7 +30,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   const integrations = useQuery({ queryKey: ["merchant-integrations", companyId], queryFn: () => listPaymentIntegrations(companyId) });
   useEffect(() => {
     if (!provider && !order.payment_provider) {
-      const defaultProvider = integrations.data?.find(item => item.is_default && item.state === "connected");
+      const defaultProvider = integrations.data?.find(item => item.provider === "mercado_pago" && item.is_default && item.state === "connected");
       if (defaultProvider) setProvider(defaultProvider.provider);
     }
   }, [integrations.data, order.payment_provider, provider]);
@@ -60,12 +60,12 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
     </div>)}
     <button type="button" className="button button-secondary button-small" onClick={() => setLines(current => [...current, draftLine()])}>Adicionar produto ou serviço</button>
     <div className="order-review-numbers"><label>Desconto do pedido<input type="number" min="0" step="0.01" value={discount} onChange={event => setDiscount(event.target.value)} /></label><label>Acréscimos<input type="number" min="0" step="0.01" value={surcharge} onChange={event => setSurcharge(event.target.value)} /></label><label>Frete/deslocamento<input type="number" min="0" step="0.01" value={shipping} onChange={event => setShipping(event.target.value)} /></label></div>
-    <label>Conta financeira<select value={provider} onChange={event => setProvider(event.target.value)}><option value="">Selecione</option>{integrations.data?.filter(item => item.state === "connected").map(item => <option key={item.provider} value={item.provider}>{item.provider === "asaas" ? "Asaas" : "Mercado Pago"}{item.is_default ? " (padrão)" : ""}</option>)}</select></label>
-    {!integrations.data?.some(item => item.state === "connected") && <p>Conecte uma conta em <Link to="/settings#payment-integrations">Integrações de pagamento</Link>.</p>}
+    <label>Conta financeira<select value={provider} onChange={event => setProvider(event.target.value)}><option value="">Selecione</option>{integrations.data?.filter(item => item.provider === "mercado_pago" && item.state === "connected").map(item => <option key={item.provider} value={item.provider}>Mercado Pago{item.is_default ? " (padrão)" : ""}</option>)}</select></label>
+    {!integrations.data?.some(item => item.provider === "mercado_pago" && item.state === "connected") && <p>Conecte uma conta Mercado Pago em <Link to="/settings#payment-integrations">Integrações de pagamento</Link>.</p>}
     <label>Forma de pagamento<select value={method} onChange={event => { setMethod(event.target.value); setInstallments(1); }}><option value="">Selecione</option><option value="pix">Pix</option><option value="credit_card">Cartão de crédito</option></select></label>
     {method === "credit_card" && <label>Parcelas máximas<select value={installments} onChange={event => setInstallments(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}x</option>)}</select></label>}
-    <label>Validade da cobrança (opcional)<input type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>{provider === "asaas" && <p className="settings-note">Asaas: entre 15 minutos e 24 horas. Sem data informada, o checkout vale até 24 horas.</p>}
-    <p className="settings-note">Atenção: as taxas, juros, condições de parcelamento e eventual repasse de custos ao comprador seguem as regras e configurações da sua conta Mercado Pago ou Asaas. Configure essas condições diretamente na plataforma do seu provedor de pagamento. O Gest Tech não altera automaticamente essas configurações.</p>
+    <label>Validade da cobrança (opcional)<input type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>
+    <p className="settings-note">Atenção: as taxas, juros, condições de parcelamento e eventual repasse de custos ao comprador seguem as regras e configurações da sua conta Mercado Pago. Configure essas condições diretamente na plataforma. O Gest Tech não altera automaticamente essas configurações.</p>
     <label>Observações comerciais<textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} /></label>
     <button className="button button-primary button-small" disabled={save.isPending || !lines.length || lines.some(line => !line.reviewed || !line.catalog_item_id || !line.unit_price) || !provider || !method} onClick={() => save.mutate()}>{save.isPending ? "Salvando…" : "Salvar conferência e condições"}</button>
     {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
@@ -100,7 +100,6 @@ export function MerchantOrders({ companyId, canDecide }: { companyId: string; ca
       {order.status === "awaiting_approval" && canDecide && <><button className="button button-secondary button-small" onClick={() => setEditing(editing === order.id ? null : order.id)}>{editing === order.id ? "Fechar conferência" : "Conferir itens e pagamento"}</button>{editing === order.id && <ReviewEditor companyId={companyId} order={order} onDone={() => setEditing(null)} />}
         <div className="number-actions"><button className="button button-primary button-small" disabled={decision.isPending || !order.items.length || order.items.some(item => !item.reviewed) || !order.total || !order.payment_provider || !order.payment_method} onClick={() => decision.mutate({ order, action: "approve" })}>Aprovar</button><button className="button button-secondary button-small" disabled={decision.isPending} onClick={() => decision.mutate({ order, action: "reject" })}>Rejeitar</button></div></>}
       {order.status === "approved" && canDecide && <><p>Pagamento: {order.checkout_state ?? "checkout pendente"} · Envio: {order.customer_notice_status}. {order.customer_notice_error}</p><div className="number-actions"><button className="button button-primary button-small" disabled={checkout.isPending || order.checkout_state === "paid" || ["sending", "unknown"].includes(order.customer_notice_status)} onClick={() => checkout.mutate({ order, action: order.customer_notice_status === "sent" ? "resend" : "send" })}>{order.customer_notice_status === "sent" || order.customer_notice_status === "failed" ? "Reenviar pedido ao cliente" : "Enviar pedido ao cliente"}</button><button className="button button-secondary button-small" disabled={checkout.isPending} onClick={() => checkout.mutate({ order, action: "link" })}>Gerar/copiar link</button><button className="button button-secondary button-small" disabled={checkout.isPending} onClick={() => checkout.mutate({ order, action: "status" })}>Consultar pagamento</button><button className="button button-secondary button-small" disabled={sendHistory.isPending} onClick={() => sendHistory.mutate(order)}>Histórico de envio</button></div>{history[order.id] && <ul>{history[order.id].map(message => <li key={message.id}>{new Date(message.created_at).toLocaleString("pt-BR")}: {message.status}</li>)}</ul>}{(links[order.id] || order.checkout_url) && <p><a href={links[order.id] || order.checkout_url || "#"} target="_blank" rel="noreferrer">Visualizar checkout</a> <button className="button button-secondary button-small" onClick={() => void navigator.clipboard.writeText(links[order.id] || order.checkout_url || "")}>Copiar link</button></p>}</>}
-      {order.status === "approved" && order.checkout_state === "ready" && order.payment_provider === "asaas" && canDecide && <button className="button button-secondary button-small" disabled={checkout.isPending} onClick={() => checkout.mutate({ order, action: "cancel" })}>Cancelar cobrança</button>}
     </article>)}</div>}
   </div>;
 }
