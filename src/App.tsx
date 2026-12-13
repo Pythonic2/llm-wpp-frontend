@@ -148,6 +148,7 @@ import { CatalogPage, SalesPage, FinancePage, CommercialSettings, CommercialSumm
 import { MerchantOrders } from "./MerchantOrders";
 import { PaymentIntegrations } from "./PaymentIntegrations";
 import { PublicOrder } from "./PublicOrder";
+import { PublicCatalog, PublicPurchase } from "./PublicCatalog";
 import { LandingPage, SignupPage, CheckoutStatusPage, VerifyEmailPage, AddCompanyPage, AddNumberPage, SubscriptionsPage } from "./Billing";
 import { TeamInviteAcceptPage } from "./TeamInvite";
 import { ConfirmProvider } from "./ConfirmDialog";
@@ -1863,7 +1864,7 @@ export default function App() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const cachedSession = queryClient.getQueryData<Session>(queryKeys.session);
-  const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname) || location.pathname.startsWith("/order/");
+  const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname) || ["/order/", "/loja/", "/compra/"].some(prefix => location.pathname.startsWith(prefix));
   const shouldCheckSession = !publicPage && (location.pathname !== "/login" || !!cachedSession);
   useEffect(() => {
     const onExpired = () => {
@@ -1881,7 +1882,7 @@ export default function App() {
     enabled: shouldCheckSession,
     staleTime: 5 * 60 * 1000,
   });
-  if (publicPage) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/signup" element={<SignupPage />} /><Route path="/checkout/status" element={<CheckoutStatusPage />} /><Route path="/order/:token" element={<PublicOrder />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/invite/accept" element={<TeamInviteAcceptPage />} /></Routes>;
+  if (publicPage) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/signup" element={<SignupPage />} /><Route path="/checkout/status" element={<CheckoutStatusPage />} /><Route path="/order/:token" element={<PublicOrder />} /><Route path="/loja/:token" element={<PublicCatalog />} /><Route path="/compra/:token" element={<PublicPurchase />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/invite/accept" element={<TeamInviteAcceptPage />} /></Routes>;
   if (location.pathname === "/login" && !sessionQuery.data) return <LoginPage />;
   if (sessionQuery.isPending) return <div className="full-loading"><Loading label="Preparando seu espaço…" /></div>;
   if (sessionQuery.isError && !isSessionExpiredError(sessionQuery.error)) {

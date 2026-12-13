@@ -16,6 +16,7 @@ export interface PaymentMethod {
 export interface SaleLine { id: number; catalog_item: string | null; name: string; kind: CatalogKind; quantity: string; unit: string; unit_price: string; discount_amount: string; line_total: string; unit_cost: string | null }
 export interface SalePayment { id: string; kind: "receipt" | "refund"; amount: string; occurred_at: string; method: string | null; method_name: string; fee_amount: string | null }
 export interface Sale {
+  attribution_note?: string;
   id: string; contact: number; conversation: number | null; order: string | null; responsible: number | null;
   responsible_name: string; sold_at: string; total: string; subtotal: string; discount_amount: string;
   status: "confirmed" | "cancelled"; attribution: "ai_assisted" | "human" | "external" | "unknown";
