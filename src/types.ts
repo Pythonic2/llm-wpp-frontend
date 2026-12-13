@@ -244,6 +244,7 @@ export interface Order {
   customer_notice_status: "not_sent" | "sending" | "sent" | "failed" | "blocked" | "unknown";
   customer_notice_error: string;
   customer_notice_sent_at: string | null;
+  checkout_environment?: "sandbox" | "production" | null;
   checkout_state?: string | null;
   checkout_url?: string | null;
   created_at: string;

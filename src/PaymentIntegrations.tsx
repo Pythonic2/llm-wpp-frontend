@@ -1,35 +1,143 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage, getCheckoutBranding, listMediaAssets, listPaymentIntegrations, paymentIntegrationAction, saveCheckoutBranding } from "./api";
+import { CheckCircle2, ChevronDown, Copy, CreditCard, ImagePlus, MessageCircle, RefreshCw, Upload } from "lucide-react";
+import { errorMessage, getCheckoutBranding, listPaymentIntegrations, paymentIntegrationAction, saveCheckoutBranding, uploadCheckoutLogo } from "./api";
+import "./merchant.css";
+
+function CheckoutLogo({ companyId }: { companyId: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const client = useQueryClient();
+  const queryKey = ["checkout-branding", companyId];
+  const logo = useQuery({ queryKey, queryFn: () => getCheckoutBranding(companyId), enabled: !!companyId });
+  const id = logo.data?.checkout_logo_asset_id;
+  const change = useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!file) return saveCheckoutBranding(companyId, "");
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024)
+        throw new Error("Envie uma imagem PNG, JPG ou WebP de até 2 MB.");
+      return uploadCheckoutLogo(companyId, file);
+    },
+    onSuccess: data => client.setQueryData(queryKey, data),
+  });
+  return <section className="panel merchant-setting merchant-logo" aria-labelledby="checkout-logo-title">
+    <div className="merchant-logo-preview">{id
+      ? <img src={`/api/v1/companies/${companyId}/media-assets/${id}/download/`} alt="Logotipo atual do checkout" />
+      : <ImagePlus size={25} />}</div>
+    <div><h2 id="checkout-logo-title">Logotipo do checkout</h2>
+      <p>Aparece no topo do pedido do cliente. PNG, JPG ou WebP de até 2 MB.</p>
+      {logo.isError && <p role="alert">Não foi possível carregar o logotipo.</p>}
+      {change.isError && <p role="alert">{errorMessage(change.error)}</p>}
+      {change.isSuccess && <p role="status">{id ? "Logotipo atualizado." : "Logotipo removido do checkout."}</p>}
+    </div>
+    <div className="merchant-actions">
+      <input ref={input} hidden aria-label="Arquivo do logotipo" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+        const file = event.target.files?.[0];
+        if (file) change.mutate(file);
+        event.target.value = "";
+      }} />
+      <button type="button" className="button button-secondary" disabled={logo.isPending || change.isPending}
+        onClick={() => input.current?.click()}><Upload size={16} />{change.isPending ? "Salvando…" : id ? "Trocar logotipo" : "Enviar logotipo"}</button>
+      {id && <button type="button" className="merchant-quiet merchant-danger" disabled={change.isPending} onClick={() => change.mutate(null)}>Remover</button>}
+    </div>
+  </section>;
+}
 
 export function PaymentIntegrations({ companyId }: { companyId: string }) {
-  const [mpToken, setMpToken] = useState("");
-  const [mpWebhookSecret, setMpWebhookSecret] = useState("");
-  const [mpEnvironment, setMpEnvironment] = useState("sandbox");
-  const [tutorial, setTutorial] = useState(false);
+  const [token, setToken] = useState("");
+  const [secret, setSecret] = useState("");
+  const [environment, setEnvironment] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [copyMessage, setCopyMessage] = useState("");
   const [feedback, setFeedback] = useState("");
   const client = useQueryClient();
-  const query = useQuery({ queryKey: ["merchant-integrations", companyId], queryFn: () => listPaymentIntegrations(companyId), enabled: !!companyId });
-  const branding = useQuery({ queryKey: ["checkout-branding", companyId], queryFn: () => getCheckoutBranding(companyId), enabled: !!companyId });
-  const images = useQuery({ queryKey: ["checkout-branding-images", companyId], queryFn: () => listMediaAssets(companyId, { file_type: "image", page_size: 100 }), enabled: !!companyId });
-  const saveBranding = useMutation({ mutationFn: (assetId: string) => saveCheckoutBranding(companyId, assetId),
-    onSuccess: async () => { setFeedback("Logotipo do checkout atualizado."); await client.invalidateQueries({ queryKey: ["checkout-branding", companyId] }); },
-    onError: error => setFeedback(errorMessage(error)) });
-  const action = useMutation({ mutationFn: (payload: Record<string, string>) => paymentIntegrationAction(companyId, payload),
-    onSuccess: async () => { setMpToken(""); setMpWebhookSecret(""); setFeedback("Integração atualizada."); await client.invalidateQueries({ queryKey: ["merchant-integrations", companyId] }); },
-    onError: error => setFeedback(errorMessage(error)) });
-  const mercado = query.data?.find(item => item.provider === "mercado_pago");
-  return <section id="payment-integrations" className="panel settings-card payment-integrations"><h2>Integrações de pagamento</h2><p>O dinheiro das vendas vai diretamente para a conta da sua empresa no provedor. As cobranças Gest Tech são separadas.</p>
-    {mercado?.environment === "production" && !mercado.payments_enabled && <p role="status">Contas de produção podem ser conectadas e validadas. A geração de cobranças reais será habilitada após os testes do Mercado Pago.</p>}
-    {feedback && <p role="status">{feedback}</p>}
-    <label>Logotipo do checkout<select aria-label="Logotipo do checkout" value={branding.data?.checkout_logo_asset_id || ""} disabled={saveBranding.isPending} onChange={event => saveBranding.mutate(event.target.value)}><option value="">Sem logotipo</option>{images.data?.results.filter(asset => asset.status === "ready" && asset.is_active).map(asset => <option value={asset.id} key={asset.id}>{asset.name}</option>)}</select></label><p>Escolha uma imagem cadastrada em Mídias da IA para aparecer no pedido público.</p>
-    <div className="number-grid"><article className="panel payment-provider-card"><div className="payment-provider-logo payment-provider-logo-mp" aria-label="Mercado Pago">Mercado Pago</div><h3>Mercado Pago</h3><p>Conecte sua conta com as credenciais da sua aplicação Mercado Pago.</p><p>Estado: <strong>{mercado?.state === "connected" ? "Conectado" : mercado?.state === "review" ? "Requer atenção" : "Não conectado"}</strong>{mercado?.account_id && ` · Conta ${mercado.account_id}`}</p><p>{mercado?.validated_at ? `Última validação: ${new Date(mercado.validated_at).toLocaleString("pt-BR")}` : "Ainda não validado"}</p>
-      <details><summary>Conectar com Access Token da minha conta</summary><p>Use o Access Token e a chave secreta de Webhooks da mesma aplicação e do mesmo ambiente. O token é enviado somente ao servidor e armazenado criptografado.</p><label>Ambiente<select value={mpEnvironment} onChange={event => setMpEnvironment(event.target.value)}><option value="production">Produção</option><option value="sandbox">Teste</option></select></label><label>Access Token<input type="password" autoComplete="off" value={mpToken} onChange={event => setMpToken(event.target.value)} placeholder="Cole o Access Token da aplicação" /></label><label>Chave secreta dos Webhooks<input type="password" autoComplete="off" value={mpWebhookSecret} onChange={event => setMpWebhookSecret(event.target.value)} placeholder="Cole a chave secreta da mesma aplicação" /></label><p>Configure no Mercado Pago o evento Pagamentos para a URL: <code>{window.location.origin}/api/webhooks/merchant/mercado-pago/</code></p><button type="button" className="button button-secondary button-small" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/api/webhooks/merchant/mercado-pago/`)}>Copiar URL do webhook</button><button type="button" className="button button-primary button-small" disabled={!mpToken || !mpWebhookSecret || action.isPending} onClick={() => action.mutate({ provider: "mercado_pago", action: "connect", environment: mpEnvironment, access_token: mpToken, webhook_secret: mpWebhookSecret })}>Salvar e testar token</button></details>
-      <button className="button button-secondary button-small" onClick={() => setTutorial(true)}>Onde encontrar minhas credenciais?</button>
-      {mercado?.state === "connected" && <div className="number-actions"><button className="button button-secondary button-small" disabled={action.isPending} onClick={() => action.mutate({ provider: "mercado_pago", action: "test" })}>Testar conexão</button><button className="button button-secondary button-small" disabled={action.isPending} onClick={() => action.mutate({ provider: "mercado_pago", action: "default" })}>Usar como padrão</button><button className="button button-secondary button-small" disabled={action.isPending} onClick={() => action.mutate({ provider: "mercado_pago", action: "disconnect" })}>Desconectar</button></div>}
-      {mercado?.credential_hint && <p>Credencial: {mercado.credential_hint}</p>}
-      {mercado?.state === "connected" && <label><input type="checkbox" checked={!!mercado.send_payment_confirmation} onChange={event => action.mutate({ provider: "mercado_pago", action: "confirmation", enabled: String(event.target.checked) })} /> Avisar o cliente pelo WhatsApp após pagamento confirmado, quando a janela de atendimento permitir</label>}
-    </article></div>
-    {tutorial && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setTutorial(false); }}><section className="modal-card" role="dialog" aria-modal="true" aria-label="Ajuda de integração de pagamento"><button className="button button-secondary button-small" onClick={() => setTutorial(false)}>Fechar</button><h2>Conectar Mercado Pago</h2><ol><li>Entre na sua conta Mercado Pago e abra o painel de desenvolvedores.</li><li>Crie ou selecione sua aplicação e escolha o ambiente Produção ou Teste.</li><li>Copie o Access Token do ambiente escolhido.</li><li>Configure Webhooks da aplicação com a URL exibida nesta tela e o evento Pagamentos.</li><li>Copie a chave secreta de Webhooks da mesma aplicação e clique em Salvar e testar token.</li></ol><p><a href="https://www.mercadopago.com.br/developers/pt/docs/getting-started" target="_blank" rel="noreferrer">Primeiros passos</a> · <a href="https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/create-application" target="_blank" rel="noreferrer">Criar aplicação</a> · <a href="https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/resources/credentials" target="_blank" rel="noreferrer">Credenciais</a> · <a href="https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/payment-notifications" target="_blank" rel="noreferrer">Webhooks</a></p></section></div>}
-  </section>;
+  const section = useRef<HTMLElement>(null);
+  const webhook = window.location.origin + "/api/webhooks/merchant/mercado-pago/";
+  const queryKey = ["merchant-integrations", companyId];
+  const query = useQuery({ queryKey, queryFn: () => listPaymentIntegrations(companyId), enabled: !!companyId });
+  const mp = query.data?.find(item => item.provider === "mercado_pago");
+  const connected = mp?.state === "connected";
+  const showForm = editing || !mp || mp.state === "disconnected";
+  const selected = environment || mp?.environment || "sandbox";
+  useEffect(() => {
+    if (window.location.hash === "#payment-integrations") section.current?.scrollIntoView?.({ block: "start" });
+  }, [companyId]);
+  const clear = () => { setSecret(""); setToken(""); setCopyMessage(""); setEnvironment(""); };
+  const action = useMutation({
+    mutationFn: (payload: Record<string, string>) => paymentIntegrationAction(companyId, { provider: "mercado_pago", ...payload }),
+    onMutate: () => setFeedback(""),
+    onSuccess: async (_, payload) => {
+      if (payload.action === "connect" || payload.action === "disconnect") { clear(); setEditing(false); }
+      const messages: Record<string, string> = { test: "Conexão verificada.", connect: "Conta conectada.", disconnect: "Conta desconectada.", confirmation: "Preferência de aviso salva.", default: "Conta definida como padrão." };
+      setFeedback(messages[payload.action]);
+      await client.invalidateQueries({ queryKey });
+    },
+    onError: () => { void client.invalidateQueries({ queryKey }); },
+  });
+  const copyWebhook = async () => {
+    try { await navigator.clipboard.writeText(webhook); setCopyMessage("Endereço do webhook copiado."); }
+    catch { setCopyMessage("Selecione e copie o endereço acima."); }
+  };
+  return <>
+    <section ref={section} id="payment-integrations" className="panel merchant-setting merchant-payment">
+      <header className="merchant-row">
+        <div className="merchant-provider"><span className="merchant-symbol"><CreditCard size={22} /></span>
+          <div><h2>Mercado Pago</h2><p>Receba as vendas na conta da sua empresa.</p></div>
+        </div>
+        <div className="merchant-tags">
+          {mp && mp.state !== "disconnected" && <span className={"merchant-chip " + (mp.environment === "sandbox" ? "test" : "")}>{mp.environment === "sandbox" ? "Teste" : "Produção"}</span>}
+          {!query.isPending && !query.isError && <span className={"merchant-chip " + (connected ? "paid" : "review")}>{connected ? <><CheckCircle2 size={14} />Conectado</> : mp?.state === "review" ? "Requer atenção" : "Não conectado"}</span>}
+        </div>
+      </header>
+      {query.isPending ? <p>Verificando integração…</p> : query.isError ? <p role="alert">{errorMessage(query.error)}</p> : <>
+        {mp && mp.state !== "disconnected" && <>
+          <div className="merchant-account">
+            <div><strong>{mp.account_name || "Conta Mercado Pago"}</strong><p>{mp.account_id && "Conta " + mp.account_id}{mp.credential_hint && " · Token " + mp.credential_hint}</p></div>
+            <div><strong>Última verificação</strong><p>{mp.validated_at ? new Date(mp.validated_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Pendente"}</p></div>
+            <button type="button" className="button button-secondary" disabled={action.isPending} onClick={() => action.mutate({ action: "test" })}><RefreshCw size={15} />Testar conexão</button>
+          </div>
+          {mp.environment === "sandbox" ? <p className="merchant-note warning">Conta de teste. Os pagamentos não movimentam dinheiro nem entram no Financeiro.</p> :
+            !mp.payments_enabled && <p className="merchant-note warning">O cadastro está disponível. As cobranças reais ainda estão desativadas.</p>}
+          {connected && <label className="merchant-alert">
+            <MessageCircle size={20} /><span><strong>Confirmação pelo WhatsApp</strong><small>Avise o cliente quando o pagamento for confirmado, dentro da janela de atendimento.</small></span>
+            <input type="checkbox" role="switch" checked={mp.send_payment_confirmation} disabled={action.isPending} onChange={event => action.mutate({ action: "confirmation", enabled: String(event.target.checked) })} />
+          </label>}
+          <div className="merchant-manage">
+            <button type="button" aria-expanded={editing} className="merchant-quiet" onClick={() => { clear(); setEditing(!editing); }}>
+              {editing ? "Fechar credenciais" : "Gerenciar credenciais"}<ChevronDown size={15} />
+            </button>
+            {connected && !mp.is_default && <button type="button" className="merchant-quiet" disabled={action.isPending} onClick={() => action.mutate({ action: "default" })}>Usar como padrão</button>}
+            {connected && <button type="button" className="merchant-quiet merchant-danger" disabled={action.isPending} onClick={() => action.mutate({ action: "disconnect" })}>Desconectar</button>}
+          </div>
+        </>}
+        {showForm && <div className="merchant-credentials">
+          <div className="merchant-row"><h3>Conectar conta</h3>
+            <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer">Abrir painel do Mercado Pago ↗</a>
+          </div>
+          <p>Use as duas credenciais da mesma aplicação e do mesmo ambiente.</p>
+          <label className="merchant-field">Ambiente<select value={selected} disabled={action.isPending} onChange={event => { clear(); setEnvironment(event.target.value); }}>
+            <option value="sandbox">Teste</option><option value="production">Produção</option>
+          </select></label>
+          <div className="merchant-key-fields">
+            <label className="merchant-field">Access Token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} placeholder="Cole o Access Token" /></label>
+            <label className="merchant-field">Chave secreta dos Webhooks<input type="password" autoComplete="off" value={secret} onChange={event => setSecret(event.target.value)} placeholder="Cole a chave secreta" /></label>
+          </div>
+          <details className="merchant-help">
+            <summary>Onde encontro as credenciais e configuro o webhook?</summary>
+            <ol><li>Abra a aplicação no painel e copie o Access Token em Credenciais de {selected === "sandbox" ? "teste" : "produção"}.</li>
+              <li>Em Webhooks, selecione o evento Pagamentos e cadastre este endereço no mesmo ambiente.</li></ol>
+            <div className="merchant-endpoint"><code>{webhook}</code><button type="button" className="merchant-quiet" onClick={() => void copyWebhook()}><Copy size={14} />Copiar URL do webhook</button></div>
+            {copyMessage && <p role="status">{copyMessage}</p>}
+            <p>Depois de salvar o webhook, copie a chave secreta para o campo acima. <a href="https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/payment-notifications" rel="noreferrer" target="_blank">Ver documentação ↗</a></p>
+          </details>
+          <button type="button" className="button button-primary" disabled={!token.trim() || !secret.trim() || action.isPending}
+            onClick={() => action.mutate({ action: "connect", environment: selected, access_token: token.trim(), webhook_secret: secret.trim() })}>
+            {action.isPending ? "Verificando…" : "Salvar e testar token"}
+          </button>
+        </div>}
+      </>}
+      {feedback && <p className="merchant-note" role="status">{feedback}</p>}
+      {action.isError && <p className="merchant-note warning" role="alert">{errorMessage(action.error)}</p>}
+    </section>
+    <CheckoutLogo companyId={companyId} />
+  </>;
 }

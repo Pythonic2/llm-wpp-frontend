@@ -679,6 +679,13 @@ export async function getCheckoutBranding(companyId: string) {
   return data;
 }
 
+export async function uploadCheckoutLogo(companyId: string, file: File) {
+  const body = new FormData();
+  body.set("file", file);
+  const { data } = await http.post<{ checkout_logo_asset_id: string }>(companyPath(companyId, "payment-integrations/branding/"), body);
+  return data;
+}
+
 export async function saveCheckoutBranding(companyId: string, assetId: string) {
   const { data } = await http.post<{ checkout_logo_asset_id: string | null }>(companyPath(companyId, "payment-integrations/"),
     { action: "branding", checkout_logo_asset_id: assetId });
@@ -712,6 +719,7 @@ export async function getOrderSendHistory(companyId: string, orderId: string) {
 }
 
 export interface PublicOrderCheckout {
+  environment?: "sandbox" | "production";
   order_number: string;
   company_name: string;
   logo_url: string;

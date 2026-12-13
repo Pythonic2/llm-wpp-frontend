@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Check, Copy, CreditCard, MessageCircle, Package, PencilLine, Send, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
-import { decideOrder, errorMessage, getOrderSendHistory, listOrders, listPaymentIntegrations, orderCheckoutAction, reviewOrder } from "./api";
+import { decideOrder, errorMessage, listOrders, listPaymentIntegrations, orderCheckoutAction, reviewOrder } from "./api";
 import { listCatalog } from "./commercialApi";
 import type { CatalogItem } from "./commercialApi";
 import type { Order } from "./types";
@@ -25,16 +26,17 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   const [surcharge, setSurcharge] = useState(order.surcharge_amount ?? "0");
   const [shipping, setShipping] = useState(order.shipping_amount ?? "0");
   const [notes, setNotes] = useState(order.commercial_notes ?? "");
-  const [expires, setExpires] = useState(order.payment_expires_at?.slice(0, 16) ?? "");
+  const [expires, setExpires] = useState(order.payment_expires_at ? new Date(Date.parse(order.payment_expires_at) - new Date(order.payment_expires_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
   const catalog = useQuery({ queryKey: ["order-catalog", companyId, order.business_unit_id], queryFn: () => listCatalog(companyId, { page_size: 100, ...(order.business_unit_id ? { business_unit_id: order.business_unit_id } : {}) }) });
   const integrations = useQuery({ queryKey: ["merchant-integrations", companyId], queryFn: () => listPaymentIntegrations(companyId) });
   useEffect(() => {
     if (!provider && !order.payment_provider) {
-      const defaultProvider = integrations.data?.find(item => item.provider === "mercado_pago" && item.is_default && item.state === "connected");
+      const defaultProvider = integrations.data?.find(item => item.provider === "mercado_pago" && item.state === "connected");
       if (defaultProvider) setProvider(defaultProvider.provider);
     }
   }, [integrations.data, order.payment_provider, provider]);
   const client = useQueryClient();
+  const account = integrations.data?.find(item => item.provider === "mercado_pago" && item.state === "connected");
   const update = (index: number, patch: Partial<DraftLine>) => setLines(current => current.map((line, row) => row === index ? { ...line, ...patch, reviewed: patch.reviewed ?? false } : line));
   const save = useMutation({
     mutationFn: () => reviewOrder(companyId, order.id, { items: lines, payment_provider: provider,
@@ -50,7 +52,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   };
   return <section className="order-review-editor" aria-label="Conferência do pedido">
     <h3>Conferir itens e valores</h3><p>Compare cada sugestão com a conversa. Todo item precisa de associação, preço e conferência humana.</p>
-    {lines.map((line, index) => <div className="panel order-review-line" key={index}>
+    {lines.map((line, index) => <div className="order-review-line" key={index}>
       <strong>Item {index + 1}</strong>
       {line.evidence_text && <blockquote>Trecho da conversa: “{line.evidence_text}”{order.items[index]?.confidence != null && <small> · sugestão da IA: {Math.round(order.items[index].confidence * 100)}% de correspondência</small>}</blockquote>}
       <label>Produto ou serviço<select value={line.catalog_item_id} onChange={event => choose(index, event.target.value)}><option value="">Selecione no catálogo</option>{choices.map(item => <option key={item.id} value={item.id}>{item.name} · {item.kind === "service" ? "Serviço" : "Produto"}</option>)}</select></label>
@@ -60,46 +62,177 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
     </div>)}
     <button type="button" className="button button-secondary button-small" onClick={() => setLines(current => [...current, draftLine()])}>Adicionar produto ou serviço</button>
     <div className="order-review-numbers"><label>Desconto do pedido<input type="number" min="0" step="0.01" value={discount} onChange={event => setDiscount(event.target.value)} /></label><label>Acréscimos<input type="number" min="0" step="0.01" value={surcharge} onChange={event => setSurcharge(event.target.value)} /></label><label>Frete/deslocamento<input type="number" min="0" step="0.01" value={shipping} onChange={event => setShipping(event.target.value)} /></label></div>
-    <label>Conta financeira<select value={provider} onChange={event => setProvider(event.target.value)}><option value="">Selecione</option>{integrations.data?.filter(item => item.provider === "mercado_pago" && item.state === "connected").map(item => <option key={item.provider} value={item.provider}>Mercado Pago{item.is_default ? " (padrão)" : ""}</option>)}</select></label>
+    <label>Conta financeira<select value={provider} onChange={event => setProvider(event.target.value)}><option value="">Selecione</option>{integrations.data?.filter(item => item.provider === "mercado_pago" && item.state === "connected").map(item => <option key={item.provider} value={item.provider}>Mercado Pago · {item.environment === "sandbox" ? "Teste" : "Produção"}</option>)}</select></label>
     {!integrations.data?.some(item => item.provider === "mercado_pago" && item.state === "connected") && <p>Conecte uma conta Mercado Pago em <Link to="/settings#payment-integrations">Integrações de pagamento</Link>.</p>}
+    {account?.environment === "sandbox" && <p className="merchant-note warning">Conta de teste. Este link não recebe dinheiro real.</p>}
     <label>Forma de pagamento<select value={method} onChange={event => { setMethod(event.target.value); setInstallments(1); }}><option value="">Selecione</option><option value="pix">Pix</option><option value="credit_card">Cartão de crédito</option></select></label>
     {method === "credit_card" && <label>Parcelas máximas<select value={installments} onChange={event => setInstallments(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}x</option>)}</select></label>}
     <label>Validade da cobrança (opcional)<input type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>
-    <p className="settings-note">Atenção: as taxas, juros, condições de parcelamento e eventual repasse de custos ao comprador seguem as regras e configurações da sua conta Mercado Pago. Configure essas condições diretamente na plataforma. O Gest Tech não altera automaticamente essas configurações.</p>
+    <p className="settings-note">Taxas, juros e parcelamento seguem as configurações da conta Mercado Pago.</p>
     <label>Observações comerciais<textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} /></label>
     <button className="button button-primary button-small" disabled={save.isPending || !lines.length || lines.some(line => !line.reviewed || !line.catalog_item_id || !line.unit_price) || !provider || !method} onClick={() => save.mutate()}>{save.isPending ? "Salvando…" : "Salvar conferência e condições"}</button>
     {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
   </section>;
 }
 
+const statuses = [
+  ["", "Todos"], ["awaiting_approval", "Aguardando aprovação"], ["approved", "Aprovados"], ["rejected", "Rejeitados"],
+] as const;
+
+const paymentLabels: Record<string, string> = {
+  creating: "Preparando checkout", ready: "Aguardando pagamento", paid: "Pago",
+  refunded: "Reembolsado", cancelled: "Cobrança cancelada", expired: "Link expirado", review: "Verificar pagamento",
+};
+const deliveryLabels = {
+  not_sent: "Ainda não enviado", sent: "Enviado pelo WhatsApp", sending: "Enviando pelo WhatsApp",
+  failed: "Falha no envio", blocked: "Envio indisponível", unknown: "Confira o envio na conversa",
+};
+const money = (value: string | number) => Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+function checkoutLink(value: string) {
+  const url = new URL(value, window.location.origin);
+  if (url.origin !== window.location.origin || url.username || url.password || url.search || url.hash ||
+      !/^\/order\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/?$/i.test(url.pathname)) {
+    throw new Error("O endereço recebido não é um checkout válido.");
+  }
+  return url.href;
+}
+
+function ApprovedOrder({ companyId, order, canDecide }: { companyId: string; order: Order; canDecide: boolean }) {
+  const client = useQueryClient();
+  const [manualLink, setManualLink] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const refresh = () => client.invalidateQueries({ queryKey: ["orders", companyId] });
+  // Recover a lost webhook on opening the order list or returning to it. Live changes arrive via SSE.
+  const payment = useQuery({
+    queryKey: ["checkout-status", companyId, order.id],
+    enabled: canDecide && order.payment_provider === "mercado_pago" && order.checkout_state === "ready",
+    staleTime: 60_000, retry: false,
+    queryFn: async () => {
+      const result = await orderCheckoutAction(companyId, order.id, "status");
+      if (result.checkout_state !== "ready") {
+        await Promise.all(["orders", "commercial-sales", "commercial-finance", "dashboard"].map(
+          key => client.invalidateQueries({ queryKey: [key, companyId] }),
+        ));
+      }
+      return result.checkout_state;
+    },
+  });
+  const action = useMutation({
+    mutationFn: async (kind: "link" | "send" | "resend") => {
+      setError("");
+      setNotice("");
+      setManualLink("");
+      const result = await orderCheckoutAction(companyId, order.id, kind);
+      if (result.checkout_state !== "ready") {
+        setNotice(paymentLabels[result.checkout_state] || "Checkout indisponível.");
+        return;
+      }
+      if (kind === "link") {
+        const url = checkoutLink(result.checkout_url);
+        try {
+          await navigator.clipboard.writeText(url);
+          setNotice("Link de checkout copiado.");
+        } catch {
+          setManualLink(url);
+        }
+      } else if (result.notice_error) setError(result.notice_error);
+      else setNotice(result.notice_status === "sent" ? "Pedido enviado pelo WhatsApp." : deliveryLabels[result.notice_status as keyof typeof deliveryLabels]);
+    },
+    onSettled: refresh,
+    onError: cause => setError(errorMessage(cause)),
+  });
+  const expired = !!order.payment_expires_at && Date.parse(order.payment_expires_at) <= Date.now();
+  const state = order.checkout_state === "ready" && payment.data ? payment.data : order.checkout_state;
+  const available = (!state || state === "ready") && !expired;
+  const resend = order.customer_notice_status === "sent";
+  return <>
+    <div className="merchant-delivery">
+      <span><CreditCard size={16} />{order.payment_method === "pix" ? "Pix" : "Cartão de crédito"} · {paymentLabels[state || ""] || "Sem checkout"}</span>
+      <span><MessageCircle size={16} />{deliveryLabels[order.customer_notice_status]}</span>
+    </div>
+    {available && canDecide && <div className="merchant-actions">
+      <button className="button button-secondary" disabled={action.isPending}
+        onClick={() => action.mutate("link")}><Copy size={16} />{action.isPending && action.variables === "link" ? "Copiando…" : "Copiar link de checkout"}</button>
+      <button className="button button-primary" disabled={action.isPending || ["sending", "unknown"].includes(order.customer_notice_status)}
+        onClick={() => action.mutate(resend ? "resend" : "send")}><Send size={16} />{action.isPending && action.variables !== "link" ? "Enviando…" : resend ? "Reenviar pedido ao cliente" : "Enviar pedido ao cliente"}</button>
+    </div>}
+    {expired && (!state || state === "ready") && <p className="merchant-note warning">A validade deste checkout terminou.</p>}
+    {payment.isError && state === "ready" && <p role="alert" className="merchant-note warning">Não foi possível atualizar o pagamento. {errorMessage(payment.error)}</p>}
+    {notice && <p className="merchant-note" role="status">{notice}</p>}
+    {(error || order.customer_notice_error) && available && <p className="merchant-note warning" role="alert">{error || order.customer_notice_error}</p>}
+    {manualLink && available && <label className="merchant-field">O navegador bloqueou a cópia. Selecione e copie o link abaixo.
+      <input readOnly aria-label="Link de checkout" value={manualLink} onFocus={event => event.target.select()} onClick={event => event.currentTarget.select()} />
+    </label>}
+  </>;
+}
+
 export function MerchantOrders({ companyId, canDecide }: { companyId: string; canDecide: boolean }) {
-  const [status, setStatus] = useState("awaiting_approval");
+  const [status, setStatus] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState("");
-  const [links, setLinks] = useState<Record<string, string>>({});
-  const [history, setHistory] = useState<Record<string, Array<{ id: number; status: string; created_at: string; sent_at: string | null }>>>({});
   const client = useQueryClient();
   const orders = useQuery({ queryKey: ["orders", companyId, status], queryFn: () => listOrders(companyId, status), enabled: !!companyId });
-  const decision = useMutation({ mutationFn: ({ order, action }: { order: Order; action: "approve" | "reject" }) => decideOrder(companyId, order.id, action),
-    onSuccess: async () => { setFeedback("Decisão registrada."); await client.invalidateQueries({ queryKey: ["orders", companyId] }); }, onError: error => setFeedback(errorMessage(error)) });
-  const checkout = useMutation({ mutationFn: ({ order, action }: { order: Order; action: "link" | "send" | "resend" | "status" | "cancel" }) => orderCheckoutAction(companyId, order.id, action),
-    onSuccess: async (result, variables) => { setLinks(previous => ({ ...previous, [variables.order.id]: result.checkout_url }));
-      setFeedback(result.notice_error || (["send", "resend"].includes(variables.action) ? "Envio do pedido registrado." : "Pedido atualizado."));
-      await client.invalidateQueries({ queryKey: ["orders", companyId] }); }, onError: error => setFeedback(errorMessage(error)) });
-  const sendHistory = useMutation({ mutationFn: (order: Order) => getOrderSendHistory(companyId, order.id),
-    onSuccess: (messages, order) => setHistory(previous => ({ ...previous, [order.id]: messages })),
-    onError: error => setFeedback(errorMessage(error)) });
-  return <div className="page-stack"><header><span className="eyebrow">VALIDAÇÃO HUMANA</span><h1>Pedidos</h1><p>Confira todos os itens e condições antes de aprovar. A cobrança e o WhatsApp são enviados somente pelo botão Enviar pedido ao cliente.</p></header>
-    {canDecide && <p className="settings-note"><Link to="/settings">Cadastrar ou alterar o WhatsApp que recebe alertas de leads quentes e pedidos</Link></p>}
-    <select aria-label="Status do pedido" value={status} onChange={event => setStatus(event.target.value)}><option value="">Todos</option><option value="awaiting_approval">Aguardando aprovação</option><option value="approved">Aprovados</option><option value="rejected">Rejeitados</option></select>
-    {feedback && <p role="status" className="settings-note">{feedback}</p>}
-    {orders.isPending ? <p>Carregando pedidos…</p> : orders.isError ? <p role="alert">{errorMessage(orders.error)}</p> : !orders.data.results.length ? <section className="panel empty-panel"><h2>Nenhum pedido neste status</h2></section> : <div className="number-grid">{orders.data.results.map(order => <article className="panel number-card" key={order.id}>
-      <span className="eyebrow">PEDIDO {order.id.slice(0, 8).toUpperCase()}</span><h2>{order.customer_name || order.customer_phone}</h2><p>{order.status === "awaiting_approval" ? "Aguardando aprovação" : order.status === "approved" ? "Aprovado" : "Rejeitado"}</p>
-      {order.items.map((item, index) => <p key={index}>{item.quantity || "?"} × {item.name}{item.line_total ? ` · R$ ${item.line_total}` : " · preço pendente"}{!item.reviewed && " · conferência pendente"}</p>)}
-      {order.total && <p><strong>Total: R$ {order.total}</strong></p>}{order.summary && <p>{order.summary}</p>}
-      {order.status === "awaiting_approval" && canDecide && <><button className="button button-secondary button-small" onClick={() => setEditing(editing === order.id ? null : order.id)}>{editing === order.id ? "Fechar conferência" : "Conferir itens e pagamento"}</button>{editing === order.id && <ReviewEditor companyId={companyId} order={order} onDone={() => setEditing(null)} />}
-        <div className="number-actions"><button className="button button-primary button-small" disabled={decision.isPending || !order.items.length || order.items.some(item => !item.reviewed) || !order.total || !order.payment_provider || !order.payment_method} onClick={() => decision.mutate({ order, action: "approve" })}>Aprovar</button><button className="button button-secondary button-small" disabled={decision.isPending} onClick={() => decision.mutate({ order, action: "reject" })}>Rejeitar</button></div></>}
-      {order.status === "approved" && canDecide && <><p>Pagamento: {order.checkout_state ?? "checkout pendente"} · Envio: {order.customer_notice_status}. {order.customer_notice_error}</p><div className="number-actions"><button className="button button-primary button-small" disabled={checkout.isPending || order.checkout_state === "paid" || ["sending", "unknown"].includes(order.customer_notice_status)} onClick={() => checkout.mutate({ order, action: order.customer_notice_status === "sent" ? "resend" : "send" })}>{order.customer_notice_status === "sent" || order.customer_notice_status === "failed" ? "Reenviar pedido ao cliente" : "Enviar pedido ao cliente"}</button><button className="button button-secondary button-small" disabled={checkout.isPending} onClick={() => checkout.mutate({ order, action: "link" })}>Gerar/copiar link</button><button className="button button-secondary button-small" disabled={checkout.isPending} onClick={() => checkout.mutate({ order, action: "status" })}>Consultar pagamento</button><button className="button button-secondary button-small" disabled={sendHistory.isPending} onClick={() => sendHistory.mutate(order)}>Histórico de envio</button></div>{history[order.id] && <ul>{history[order.id].map(message => <li key={message.id}>{new Date(message.created_at).toLocaleString("pt-BR")}: {message.status}</li>)}</ul>}{(links[order.id] || order.checkout_url) && <p><a href={links[order.id] || order.checkout_url || "#"} target="_blank" rel="noreferrer">Visualizar checkout</a> <button className="button button-secondary button-small" onClick={() => void navigator.clipboard.writeText(links[order.id] || order.checkout_url || "")}>Copiar link</button></p>}</>}
-    </article>)}</div>}
+  const decision = useMutation({
+    mutationFn: ({ order, action }: { order: Order; action: "approve" | "reject" }) => decideOrder(companyId, order.id, action),
+    onSuccess: async (_, { action }) => {
+      if (status === "awaiting_approval") setStatus(action === "approve" ? "approved" : "rejected");
+      await client.invalidateQueries({ queryKey: ["orders", companyId] });
+    },
+  });
+  return <div className="page-stack merchant-orders">
+    <header className="page-title">
+      <div><h1>Pedidos</h1><p>Confira os itens, aprove o pedido e envie o checkout ao cliente.</p></div>
+      {canDecide && <div className="merchant-nav">
+        <Link to="/catalog"><Package size={16} />Catálogo</Link>
+        <Link to="/settings" aria-label="Cadastrar ou alterar o WhatsApp que recebe alertas de leads quentes e pedidos"><Bell size={16} />Alertas</Link>
+      </div>}
+    </header>
+    <div className="merchant-filters" role="group" aria-label="Status do pedido">
+      {statuses.map(([key, label]) => <button type="button" key={key} aria-pressed={status === key}
+        onClick={() => { setStatus(key); setEditing(null); }}>{label}</button>)}
+    </div>
+    {decision.isError && <p className="merchant-note warning" role="alert">{errorMessage(decision.error)}</p>}
+    {orders.isPending ? <p role="status">Carregando pedidos…</p> : orders.isError ? <p role="alert">{errorMessage(orders.error)}</p> :
+      !orders.data.results.length ? <section className="panel merchant-empty">
+        <span className="merchant-symbol"><ShoppingBag size={23} /></span>
+        <h2>{status === "awaiting_approval" ? "Nenhum pedido aguardando aprovação" : status ? "Nenhum pedido neste filtro" : "Nenhum pedido por enquanto"}</h2>
+        <p>{status ? "Escolha outro filtro para ver os demais pedidos." : "Quando um cliente fizer um pedido pelo WhatsApp, ele aparecerá aqui para conferência."}</p>
+      </section> : orders.data.results.map(order => {
+        const pending = order.status === "awaiting_approval";
+        const approved = order.status === "approved";
+        const inReview = editing === order.id;
+        const ready = !!order.items.length && order.items.every(item => item.reviewed) && !!order.total && !!order.payment_provider && !!order.payment_method;
+        const badge = pending ? "Aguardando aprovação" : approved ? (paymentLabels[order.checkout_state || ""] || "Aprovado") : order.status === "rejected" ? "Rejeitado" : "Cancelado";
+        return <article className="panel merchant-order" key={order.id}>
+          <header className="merchant-row">
+            <div><p className="merchant-meta">Pedido #{order.id.slice(0, 8).toUpperCase()} · {new Date(order.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
+              <h2>{order.customer_name || order.customer_phone}</h2></div>
+            <div className="merchant-tags">
+              {order.checkout_environment === "sandbox" && <span className="merchant-chip test">Teste · sem cobrança real</span>}
+              <span className={"merchant-chip " + (order.checkout_state || order.status)}>{badge}</span>
+            </div>
+          </header>
+          {!!order.items.length && <ul className="merchant-items">
+            {order.items.map((item, i) => <li key={i}>
+              <span className="merchant-qty">{item.quantity ? Number(item.quantity).toLocaleString("pt-BR") : "?"}×</span>
+              <span>{item.name}{!item.reviewed && <small>Conferência pendente</small>}</span>
+              <strong>{item.line_total ? money(item.line_total) : "A definir"}</strong>
+            </li>)}
+          </ul>}
+          {order.summary && (pending ? <p className="merchant-context">{order.summary}</p> :
+            <details className="merchant-context"><summary>Resumo da conversa</summary><p>{order.summary}</p></details>)}
+          {order.total && <div className="merchant-total"><span>Total do pedido</span><strong>{money(order.total)}</strong></div>}
+          {pending && canDecide && <>
+            {inReview && <ReviewEditor companyId={companyId} order={order} onDone={() => setEditing(null)} />}
+            <div className="merchant-actions">
+              <button className="button button-secondary" onClick={() => setEditing(inReview ? null : order.id)}><PencilLine size={15} />{inReview ? "Fechar conferência" : "Conferir itens e pagamento"}</button>
+              <button className="button button-secondary merchant-danger" disabled={decision.isPending || inReview} onClick={() => decision.mutate({ order, action: "reject" })}>Rejeitar</button>
+              <button className="button button-primary" disabled={decision.isPending || !ready || inReview} onClick={() => decision.mutate({ order, action: "approve" })}><Check size={16} />Aprovar</button>
+            </div>
+          </>}
+          {approved && <ApprovedOrder companyId={companyId} order={order} canDecide={canDecide} />}
+        </article>;
+      })}
   </div>;
 }
