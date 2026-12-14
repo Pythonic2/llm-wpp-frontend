@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MerchantOrders } from "./MerchantOrders";
 import { PaymentIntegrations } from "./PaymentIntegrations";
 import * as api from "./api";
+import { listCatalog } from "./commercialApi";
+import type { CatalogItem } from "./commercialApi";
 import type { Order } from "./types";
 
 vi.mock("./api", async () => ({
@@ -13,15 +15,17 @@ vi.mock("./api", async () => ({
   listPaymentIntegrations: vi.fn(), uploadCheckoutLogo: vi.fn(),
 }));
 
+vi.mock("./commercialApi", () => ({ listCatalog: vi.fn() }));
+
 const link = location.origin + "/order/52b8ac54-06c9-482e-81b2-c71b55cb2b00";
 const result = { checkout_url: link, checkout_state: "ready", notice_status: "not_sent", notice_error: "" };
 const writeText = vi.fn();
-function setup(state = "", settings = false) {
+function setup(state = "", settings = false, overrides: Partial<Order> = {}) {
   const order: Order = { id: "order-1", customer_name: "Cliente", status: "approved", items: [], payment_provider: "mercado_pago",
     payment_method: "credit_card", customer_notice_status: "not_sent", checkout_state: state,
     conversation: 1, contact_id: 1, customer_phone: "", total: "90.00", requested_for: "", notes: "", summary: "",
     approved_by: null, decided_at: null, customer_notice_error: "", customer_notice_sent_at: null,
-    created_at: "2026-12-13T10:00:00Z", updated_at: "2026-12-13T10:00:00Z" };
+    created_at: "2026-12-13T10:00:00Z", updated_at: "2026-12-13T10:00:00Z", ...overrides };
   vi.mocked(api.listOrders).mockResolvedValue({ count: 1, previous: null, next: null, results: [order] });
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -30,6 +34,46 @@ function setup(state = "", settings = false) {
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+it("exibe o texto do cliente e a sugestão original depois de trocar o item na conferência", async () => {
+  setup("", false, {
+    status: "awaiting_approval", total: null,
+    items: [{ catalog_item_id: "replacement", name: "Locação de chopeira", kind: "service", quantity: "1", reviewed: false }],
+    request_context: {
+      messages: [{ message_id: 10, text: "Quero comprar uma chopeira." }],
+      question: { message_id: 11, text: "Podemos seguir com seu pedido de Chopeira?" },
+      reply: { message_id: 12, text: "Sim, pode seguir." },
+      suggested_items: [{ catalog_item_id: "original", name: "Chopeira", kind: "product", quantity: "1", evidence_message_id: 10 }],
+    },
+  });
+  const context = await screen.findByText("Solicitação e confirmação do cliente");
+  expect(context.closest("details")).toHaveAttribute("open");
+  expect(screen.getByText("Quero comprar uma chopeira.")).toBeVisible();
+  expect(screen.getByText("Podemos seguir com seu pedido de Chopeira?")).toBeVisible();
+  expect(screen.getByText("Sim, pode seguir.")).toBeVisible();
+  expect(screen.getByText("1 × Chopeira · Produto")).toBeVisible();
+  expect(screen.getByText("Locação de chopeira")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Aprovar" })).toBeDisabled();
+});
+
+it("busca e troca um produto pelo serviço escolhido na conferência", async () => {
+  vi.mocked(api.listPaymentIntegrations).mockResolvedValue([]);
+  vi.mocked(listCatalog).mockImplementation(async (_company, filters) => ({
+    count: 1, next: null, previous: null,
+    results: filters?.search === "Instalação" ? [
+      { id: "service", name: "Instalação", kind: "service", is_active: true, sale_price: "80.00" } as CatalogItem,
+    ] : [],
+  }));
+  setup("", false, { status: "awaiting_approval", items: [{ catalog_item_id: "product", name: "Chopeira" }] });
+  fireEvent.click(await screen.findByRole("button", { name: "Conferir itens e pagamento" }));
+  expect(screen.getByLabelText("Produto ou serviço")).toHaveValue("product");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Instalação" } });
+  await screen.findByRole("option", { name: "Instalação · Serviço" });
+  fireEvent.change(screen.getByLabelText("Produto ou serviço"), { target: { value: "service" } });
+  expect(screen.getByLabelText("Produto ou serviço")).toHaveValue("service");
+  expect(screen.getByLabelText("Valor unitário (R$)")).toHaveValue(80);
+  expect(screen.getByRole("button", { name: "Salvar conferência e condições" })).toBeDisabled();
+});
 
 describe("Checkout de pedidos", () => {
   it("copia o link no primeiro clique sem mandar mensagem e limita os controles ao envio e à cópia", async () => {

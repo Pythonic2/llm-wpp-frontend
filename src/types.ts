@@ -217,6 +217,11 @@ export interface WhatsAppNumber {
 }
 
 export type OrderStatus = "awaiting_approval" | "approved" | "rejected" | "cancelled";
+interface OrderContextMessage {
+  message_id: number;
+  text: string;
+}
+
 export interface Order {
   business_unit_id?: string | null;
   id: string;
@@ -239,6 +244,12 @@ export interface Order {
   requested_for: string;
   notes: string;
   summary: string;
+  request_context?: Partial<{
+    messages: OrderContextMessage[];
+    question: OrderContextMessage;
+    reply: OrderContextMessage;
+    suggested_items: Array<{ catalog_item_id: string; name: string; kind: "product" | "service"; quantity: string; evidence_message_id: number }>;
+  }>;
   approved_by: User | null;
   decided_at: string | null;
   customer_notice_status: "not_sent" | "sending" | "sent" | "failed" | "blocked" | "unknown";

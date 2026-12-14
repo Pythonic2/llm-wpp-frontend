@@ -17,8 +17,43 @@ const draftLine = (line?: Order["items"][number]): DraftLine => ({
   source: line?.source ?? "human", reviewed: false,
 });
 
+function OrderConversationContext({ order }: { order: Order }) {
+  const context = order.request_context;
+  if (!context?.question || !context.reply) {
+    const evidence = [...new Set(order.items.flatMap(item => item.evidence_text ? [item.evidence_text] : []))];
+    if (!evidence.length && !order.notes) return null;
+    return <details className="merchant-context">
+      <summary>Contexto do cliente</summary>
+      {evidence.map(text => <blockquote key={text}>{text}</blockquote>)}
+      {order.notes && <p>{order.notes}</p>}
+    </details>;
+  }
+  const evidence = new Map(context.messages?.map(message => [message.message_id, message.text]));
+  return <details className="merchant-context" open={order.status === "awaiting_approval"}>
+    <summary>Solicitação e confirmação do cliente</summary>
+    <dl className="merchant-context-messages">
+      <dt>Mensagens do cliente</dt>
+      <dd>{context.messages?.map(message => <blockquote key={message.message_id}>{message.text}</blockquote>)}</dd>
+      <dt>Itens sugeridos pela IA</dt>
+      <dd><ul>{context.suggested_items?.map(item => <li key={item.catalog_item_id}>
+        {item.quantity && `${item.quantity} × `}{item.name} · {item.kind === "service" ? "Serviço" : "Produto"}
+        {evidence.size > 1 && evidence.has(item.evidence_message_id) &&
+          <blockquote>{evidence.get(item.evidence_message_id)}</blockquote>}
+      </li>)}</ul></dd>
+      <dt>Pergunta da IA</dt>
+      <dd><blockquote>{context.question.text}</blockquote></dd>
+      <dt>Resposta do cliente</dt>
+      <dd><blockquote>{context.reply.text}</blockquote></dd>
+    </dl>
+  </details>;
+}
+
 function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: Order; onDone: () => void }) {
   const [lines, setLines] = useState<DraftLine[]>(order.items.length ? order.items.map(draftLine) : [draftLine()]);
+  const [search, setSearch] = useState("");
+  const [selectedNames, setSelectedNames] = useState<Record<string, string>>(() => Object.fromEntries(
+    order.items.flatMap(item => item.catalog_item_id ? [[item.catalog_item_id, item.name] as const] : []),
+  ));
   const [provider, setProvider] = useState<string>(order.payment_provider === "mercado_pago" ? "mercado_pago" : "");
   const [method, setMethod] = useState<string>(order.payment_method ?? "");
   const [installments, setInstallments] = useState(order.installments ?? 1);
@@ -27,7 +62,14 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   const [shipping, setShipping] = useState(order.shipping_amount ?? "0");
   const [notes, setNotes] = useState(order.commercial_notes ?? "");
   const [expires, setExpires] = useState(order.payment_expires_at ? new Date(Date.parse(order.payment_expires_at) - new Date(order.payment_expires_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
-  const catalog = useQuery({ queryKey: ["order-catalog", companyId, order.business_unit_id], queryFn: () => listCatalog(companyId, { page_size: 100, ...(order.business_unit_id ? { business_unit_id: order.business_unit_id } : {}) }) });
+  const term = search.trim();
+  const catalog = useQuery({
+    queryKey: ["order-catalog", companyId, order.business_unit_id, term],
+    queryFn: () => listCatalog(companyId, {
+      page_size: 100, ...(term ? { search: term } : {}),
+      ...(order.business_unit_id ? { business_unit_id: order.business_unit_id } : {}),
+    }),
+  });
   const integrations = useQuery({ queryKey: ["merchant-integrations", companyId], queryFn: () => listPaymentIntegrations(companyId) });
   useEffect(() => {
     if (!provider && !order.payment_provider) {
@@ -48,14 +90,22 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   const choices = (catalog.data?.results ?? []).filter(item => item.is_active && (!order.business_unit_id || item.business_unit_id === order.business_unit_id));
   const choose = (index: number, id: string) => {
     const item: CatalogItem | undefined = choices.find(candidate => candidate.id === id);
+    if (item) setSelectedNames(current => ({ ...current, [item.id]: item.name }));
     update(index, { catalog_item_id: id, unit_price: item?.promotional_price ?? item?.sale_price ?? "", reviewed: false });
   };
   return <section className="order-review-editor" aria-label="Conferência do pedido">
     <h3>Conferir itens e valores</h3><p>Compare cada sugestão com a conversa. Todo item precisa de associação, preço e conferência humana.</p>
+    <label>Buscar produto ou serviço no catálogo<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+    {catalog.isError && <p role="alert">{errorMessage(catalog.error)}</p>}
     {lines.map((line, index) => <div className="order-review-line" key={index}>
       <strong>Item {index + 1}</strong>
       {line.evidence_text && <blockquote>Trecho da conversa: “{line.evidence_text}”{order.items[index]?.confidence != null && <small> · sugestão da IA: {Math.round(order.items[index].confidence * 100)}% de correspondência</small>}</blockquote>}
-      <label>Produto ou serviço<select value={line.catalog_item_id} onChange={event => choose(index, event.target.value)}><option value="">Selecione no catálogo</option>{choices.map(item => <option key={item.id} value={item.id}>{item.name} · {item.kind === "service" ? "Serviço" : "Produto"}</option>)}</select></label>
+      <label>Produto ou serviço<select value={line.catalog_item_id} onChange={event => choose(index, event.target.value)}>
+        <option value="">Selecione no catálogo</option>
+        {line.catalog_item_id && !choices.some(item => item.id === line.catalog_item_id) &&
+          <option value={line.catalog_item_id}>{selectedNames[line.catalog_item_id]}</option>}
+        {choices.map(item => <option key={item.id} value={item.id}>{item.name} · {item.kind === "service" ? "Serviço" : "Produto"}</option>)}
+      </select></label>
       <div className="order-review-numbers"><label>Quantidade<input type="number" min="0.001" step="0.001" value={line.quantity} onChange={event => update(index, { quantity: event.target.value })} /></label><label>Valor unitário (R$)<input type="number" min="0" step="0.01" value={line.unit_price} onChange={event => update(index, { unit_price: event.target.value })} /></label><label>Desconto (R$)<input type="number" min="0" step="0.01" value={line.discount_amount} onChange={event => update(index, { discount_amount: event.target.value })} /></label><label>Acréscimo (R$)<input type="number" min="0" step="0.01" value={line.surcharge_amount} onChange={event => update(index, { surcharge_amount: event.target.value })} /></label></div>
       <label><input type="checkbox" checked={line.reviewed} onChange={event => update(index, { reviewed: event.target.checked })} /> Conferi a associação, quantidade e preço deste item</label>
       <button type="button" className="button button-secondary button-small" onClick={() => setLines(current => current.filter((_, row) => row !== index))}>Remover item</button>
@@ -197,7 +247,7 @@ export function MerchantOrders({ companyId, canDecide }: { companyId: string; ca
       !orders.data.results.length ? <section className="panel merchant-empty">
         <span className="merchant-symbol"><ShoppingBag size={23} /></span>
         <h2>{status === "awaiting_approval" ? "Nenhum pedido aguardando aprovação" : status ? "Nenhum pedido neste filtro" : "Nenhum pedido por enquanto"}</h2>
-        <p>{status ? "Escolha outro filtro para ver os demais pedidos." : "Quando um cliente fizer um pedido pelo WhatsApp, ele aparecerá aqui para conferência."}</p>
+        <p>{status ? "Escolha outro filtro para ver os demais pedidos." : "Quando um cliente confirmar o pedido pelo WhatsApp, ele aparecerá aqui para conferência."}</p>
       </section> : orders.data.results.map(order => {
         const pending = order.status === "awaiting_approval";
         const approved = order.status === "approved";
@@ -220,6 +270,7 @@ export function MerchantOrders({ companyId, canDecide }: { companyId: string; ca
               <strong>{item.line_total ? money(item.line_total) : "A definir"}</strong>
             </li>)}
           </ul>}
+          <OrderConversationContext order={order} />
           {order.summary && (pending ? <p className="merchant-context">{order.summary}</p> :
             <details className="merchant-context"><summary>Resumo da conversa</summary><p>{order.summary}</p></details>)}
           {order.total && <div className="merchant-total"><span>Total do pedido</span><strong>{money(order.total)}</strong></div>}
