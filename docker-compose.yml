@@ -1,6 +1,6 @@
 services:
   frontend:
-    image: "ghcr.io/pythonic2/llm-wpp-frontend@sha256:689bd1452ef2e055972e991bced0a33e5510a08bd3e67e4c90f8a491435f7c2b"
+    image: "ghcr.io/pythonic2/llm-wpp-frontend@sha256:ba8e37a077dadbbeab8246558fd9b6accf98440c5c18421f9f4490b8f3ce33a6"
     pull_policy: always
     restart: unless-stopped
     ports:
