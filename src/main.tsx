@@ -4,8 +4,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./styles.css";
+import "./design-system.css";
 import "./features.css";
 import "./vibrance.css";
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      console.warn("Não foi possível preparar a instalação do Gest Tech.");
+    });
+  });
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

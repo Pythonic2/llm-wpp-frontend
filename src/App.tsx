@@ -28,7 +28,6 @@ import {
   Film,
   Flame,
   FolderTree,
-  Headphones,
   ImageIcon,
   LayoutDashboard,
   LoaderCircle,
@@ -266,6 +265,34 @@ function PageTitle({
       {action && <div className="page-actions">{action}</div>}
     </div>
   );
+}
+
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
+
+function InstallButton() {
+  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
+  const [showIosHelp, setShowIosHelp] = useState(false);
+  useEffect(() => {
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setPromptEvent(event as InstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+  }, []);
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia?.("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  if (isStandalone) return null;
+  if (!promptEvent && !isIos) return null;
+  return <>
+    <button className="button button-secondary install-button" type="button" onClick={async () => {
+      if (isIos) { setShowIosHelp(true); return; }
+      if (!promptEvent) return;
+      await promptEvent.prompt();
+      setPromptEvent(null);
+    }}><Download size={16} /> Instalar no celular</button>
+    {showIosHelp && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowIosHelp(false); }}><section className="modal-card install-help" role="dialog" aria-modal="true" aria-labelledby="install-help-title"><div className="modal-heading"><div><span className="eyebrow">ACESSO RÁPIDO</span><h2 id="install-help-title">Adicionar o Gest Tech à tela inicial</h2></div><button className="icon-button" type="button" aria-label="Fechar" onClick={() => setShowIosHelp(false)}><X size={18} /></button></div><p>No iPhone ou iPad:</p><ol><li>Toque em <strong>Compartilhar</strong> no Safari.</li><li>Escolha <strong>Adicionar à Tela de Início</strong>.</li><li>Confirme tocando em <strong>Adicionar</strong>.</li></ol><button className="button button-primary button-wide" type="button" onClick={() => setShowIosHelp(false)}>Entendi</button></section></div>}
+  </>;
 }
 
 function WorkspaceScopeWarning() {
@@ -536,61 +563,34 @@ function DashboardPage() {
   if (query.isPending) return <Loading label="Preparando seu painel…" />;
   if (query.isError) return <ErrorNotice error={query.error} retry={() => void query.refetch()} />;
   const data = query.data;
-  const cards = [
-    { label: "Total de conversas", value: data.total_conversations, icon: MessageCircle, tone: "lavender" },
-    { label: "Conversas abertas", value: data.open_conversations, icon: MessageCircle, tone: "blue" },
-    { label: "Atendimento humano", value: data.human_conversations, icon: Headphones, tone: "peach" },
-    { label: "Atendidas pela IA", value: data.ai_conversations, icon: Sparkles, tone: "green" },
-    { label: "Leads quentes", value: data.hot_leads ?? 0, icon: Flame, tone: "peach" },
-    { label: "Retornos manuais", value: data.follow_ups_due ?? 0, icon: Target, tone: "lavender" },
-    { label: "Mensagens recebidas", value: data.inbound_messages, icon: ArrowDownLeft, tone: "blue" },
-    { label: "Mensagens enviadas", value: data.outbound_messages, icon: Send, tone: "lavender" },
-    { label: "Documentos processando", value: data.documents_processing, icon: Clock3, tone: "peach" },
-    { label: "Documentos com falha", value: data.documents_failed, icon: FileText, tone: "green" },
-  ];
-  return (
-    <div className="page-stack">
-      <PageTitle eyebrow="SUA OPERAÇÃO" title={`Olá, ${displayName(session.user).split(" ")[0]} 👋`} description="Aqui está um resumo do que está acontecendo na sua operação." action={<>{query.isFetching && <Badge>Atualizando…</Badge>}<Link className="button button-primary" to="/inbox"><MessageCircle size={16} /> Abrir atendimentos</Link></>} />
-      <section className="stat-grid">{cards.map(({ label, value, icon: Icon, tone }) => (
-        <article className="stat-card" key={label}><span className={`stat-icon stat-${tone}`}><Icon size={19} /></span><span className="stat-label">{label}</span><strong className="stat-number">{value.toLocaleString("pt-BR")}</strong></article>
-      ))}</section>
-      {roleCanManage(company?.role) && <OnboardingChecklist companyId={id} />}
-      <section className="panel recent-panel" aria-label="Pendências de atendimento"><div className="panel-heading"><div><h2>Precisa de atenção</h2><p>Falhas de entrega, respostas da IA e pedidos para conferir agora.</p></div></div>
-        <div className="commercial-metrics"><Link to="/orders"><span>Pedidos e avisos pendentes</span><strong>{data.orders_needing_attention ?? 0}</strong></Link><span>Mensagens que falharam<strong>{data.failed_outbound_messages ?? 0}</strong></span><span>Respostas da IA com falha<strong>{data.failed_ai_messages ?? 0}</strong></span></div>
+  const total = Math.max(data.total_conversations, 1);
+  const humanPercent = Math.round((data.human_conversations / total) * 100);
+  const aiPercent = Math.round((data.ai_conversations / total) * 100);
+  const recordedService = data.human_conversations + data.ai_conversations;
+  const humanShare = (data.human_conversations / Math.max(recordedService, 1)) * 100;
+  const messageTotal = Math.max(data.inbound_messages, data.outbound_messages, 1);
+  const initial = (name: string) => (name || "?").slice(0, 1).toUpperCase();
+  return <div className="design-dashboard page-stack">
+    <PageTitle eyebrow="SUA OPERAÇÃO" title={`Olá, ${displayName(session.user).split(" ")[0]} 👋`} description={`Acompanhe os atendimentos e as vendas da ${company?.name ?? "sua operação"}.`} action={<><InstallButton /><Link className="button button-primary" to="/inbox"><MessageCircle size={16} /> Abrir atendimentos</Link></>} />
+    <section className="design-priority-grid" aria-label="Prioridades da operação">
+      <Link className="design-priority design-priority-orders" aria-label={`Pedidos e avisos pendentes ${data.orders_needing_attention ?? 0}`} to="/orders"><span className="design-icon"><ShoppingCart size={17} /></span><span>Pedidos e avisos pendentes</span><strong>{data.orders_needing_attention ?? 0}</strong><ArrowRight size={16} /></Link>
+      <Link className="design-priority design-priority-open" aria-label={`Conversas abertas ${data.open_conversations}`} to="/inbox"><span className="design-icon"><MessageCircle size={17} /></span><span>Conversas abertas</span><strong>{data.open_conversations}</strong><ArrowRight size={16} /></Link>
+      <Link className="design-priority design-priority-hot" aria-label={`Leads quentes ${data.hot_leads ?? 0}`} to="/inbox"><span className="design-icon"><Flame size={17} /></span><span>Leads quentes</span><strong>{data.hot_leads ?? 0}</strong><ArrowRight size={16} /></Link>
+      <Link className="design-priority design-priority-follow" aria-label={`Retornos manuais ${data.follow_ups_due ?? 0}`} to="/inbox"><span className="design-icon"><Target size={17} /></span><span>Retornos manuais</span><strong>{data.follow_ups_due ?? 0}</strong><ArrowRight size={16} /></Link>
+    </section>
+    <section className="design-summary-grid">
+      <article className="panel design-summary-card" aria-label="Atendimentos"><div className="panel-heading"><div><h2>Atendimentos</h2><p>Total de conversas · {data.total_conversations}</p></div><Link className="text-link" to="/inbox">Ver atendimentos <ArrowRight size={13} /></Link></div><div className="design-ring" style={{ background: recordedService ? `conic-gradient(#6555df ${humanShare}%, #16aa8d 0)` : "#eff1fa" }}><div><b>{data.total_conversations}</b><small>conversas</small></div></div><div className="design-legend"><span><i className="design-dot design-dot-purple" /> Atendimento humano <b>{data.human_conversations}</b><small>{humanPercent}%</small></span><span><i className="design-dot design-dot-green" /> Atendidas pela IA <b>{data.ai_conversations}</b><small>{aiPercent}%</small></span></div></article>
+      <article className="panel design-summary-card"><div className="panel-heading"><div><h2>Mensagens</h2><p>Movimento dos últimos atendimentos</p></div><MessageCircle size={17} className="design-muted-icon" /></div><div className="design-message-metric"><span><ArrowDownLeft size={14} /> Mensagens recebidas</span><b>{data.inbound_messages}</b></div><div className="design-bar" aria-hidden="true"><i style={{ width: `${100 * data.inbound_messages / messageTotal}%` }} /></div><div className="design-message-metric"><span><Send size={14} /> Mensagens enviadas</span><b>{data.outbound_messages}</b></div><div className="design-bar design-bar-green" aria-hidden="true"><i style={{ width: `${100 * data.outbound_messages / messageTotal}%` }} /></div></article>
+    </section>
+    <section className="panel design-attention" aria-label="Pendências de atendimento"><div className="panel-heading"><div><h2>Precisa de atenção</h2><p>Pedidos, mensagens e respostas da IA para conferir agora.</p></div><Link className="text-link" to="/orders">Conferir pedidos <ArrowRight size={13} /></Link></div><div className="design-attention-metrics"><Link to="/orders"><b>{data.orders_needing_attention ?? 0}</b><span>Pedidos e avisos pendentes</span></Link><span><b>{data.failed_outbound_messages ?? 0}</b><span>Mensagens que falharam</span></span><span><b>{data.failed_ai_messages ?? 0}</b><span>Respostas da IA com falha</span></span></div>
         {(data.operational_alerts ?? []).map((alert, index) => <Link className="recent-row" key={`${alert.kind}-${alert.conversation_id}-${index}`} to={`/inbox?conversation=${alert.conversation_id}`}><strong>{alert.contact_name}</strong><span>{alert.kind === "outbound_failed" ? "Mensagem não entregue" : "Resposta da IA falhou"}</span><ArrowRight size={14} /></Link>)}
         {!data.orders_needing_attention && !(data.operational_alerts ?? []).length && <p className="settings-note">Nenhuma falha ou pedido pendente agora.</p>}
       </section>
-      <section className="panel warm-follow-up-summary" aria-label="Resumo dos contatos automáticos"><div><span className="eyebrow">RETOMADA AUTOMÁTICA</span><h2>A IA entrou em contato com {data.warm_follow_up_contacts_today ?? 0} {data.warm_follow_up_contacts_today === 1 ? "pessoa" : "pessoas"} hoje</h2><p>{data.warm_follow_up_delivered_today ?? 0} entregues · {data.warm_follow_up_replied_today ?? 0} responderam · {data.warm_follow_up_optouts_today ?? 0} descadastros · {data.warm_follow_up_failed_today ?? 0} falhas · {data.warm_follow_up_unknown_today ?? 0} incertos · {data.warm_follow_up_enabled ? "Automação ativa" : "Automação desativada"}</p></div>{(data.warm_follow_up_attempts ?? []).length > 0 && <div className="warm-follow-up-rows">{data.warm_follow_up_attempts?.map((attempt) => <Link key={attempt.id} to={`/inbox?conversation=${attempt.conversation_id}`}><strong>{attempt.contact_name}</strong><span>{attempt.status === "replied" ? "Respondeu" : attempt.status === "opted_out" ? "Descadastrou" : attempt.status === "sent" ? "Enviada" : attempt.status === "delivered" ? "Entregue" : attempt.status === "read" ? "Lida" : attempt.status === "failed" ? "Falhou" : attempt.status === "sending" ? "Enviando" : attempt.status === "unknown" ? "Estado incerto" : "Ignorada"} · {formatTime(attempt.created_at)}</span><ArrowRight size={14} /></Link>)}</div>}</section>
-      {roleCanManage(company?.role) && <CommercialSummary companyId={id} />}
-      <section className="dashboard-grid">
-        <div className="panel recent-panel">
-          <div className="follow-up-heading"><div><span className="follow-up-alert"><Target size={14} /> AÇÃO DA EQUIPE</span><h2>Retornos manuais pendentes</h2><p>Leads para a equipe acompanhar. Esta lista não programa mensagens automáticas da IA.</p></div><strong>{data.follow_ups_due ?? 0}</strong></div>
-          {(data.follow_up_conversations ?? []).length ? <div className="follow-up-list">{(data.follow_up_conversations ?? []).map((conversation) => <Link className={`follow-up-card follow-up-${conversation.lead_temperature}`} key={conversation.id} to={`/inbox?conversation=${conversation.id}`}>
-            <span className="follow-up-pulse" /><span className="contact-avatar">{(conversation.contact.name || conversation.contact.phone || "?").slice(0, 1).toUpperCase()}</span>
-            <span className="follow-up-copy"><strong>{conversation.contact.name || formatPhone(conversation.contact.phone || conversation.contact.wa_id)}</strong><small>{conversation.recommended_action || conversation.analysis_summary || "Retomar contato comercial"}</small></span>
-            <span className={`temperature-pill temperature-${conversation.lead_temperature ?? "unknown"}`}>{temperatureLabel[conversation.lead_temperature ?? "unknown"]} · {conversation.purchase_intent_score ?? 0}%</span><ArrowRight size={15} />
-          </Link>)}</div> : <div className="follow-up-clear"><Check size={16} /> Nenhum retorno manual vencido agora.</div>}
-          <div className="panel-divider" />
-          <div className="panel-heading"><div><h2>Conversas recentes</h2><p>Os atendimentos mais recentes da sua equipe.</p></div><Link className="text-link" to="/inbox">Ver todas <ArrowRight size={14} /></Link></div>
-          {data.recent_conversations.length ? <div className="recent-list">{data.recent_conversations.map((conversation) => (
-            <Link className="recent-row" key={conversation.id} to={`/inbox?conversation=${conversation.id}`}>
-              <span className="contact-avatar">{(conversation.contact.name || conversation.contact.phone || "?").slice(0, 1).toUpperCase()}</span>
-              <span className="recent-contact"><strong>{conversation.contact.name || formatPhone(conversation.contact.phone || conversation.contact.wa_id)}</strong><small>{formatPhone(conversation.contact.phone || conversation.contact.wa_id)}</small></span>
-              <Badge tone={conversation.status === "closed" ? "neutral" : "brand"}>{statusLabel[conversation.status]}</Badge>
-              <span className="recent-date">{formatDate(conversation.last_message_at || conversation.created_at)}</span>
-            </Link>
-          ))}</div> : <Empty icon={MessageCircle} title="Sua caixa está pronta" text="As conversas recebidas pelo WhatsApp aparecerão aqui." action={<Link to="/inbox" className="button button-secondary button-small">Ir para a caixa de entrada</Link>} />}
-        </div>
-        <div className="dashboard-side">
-          <div className="panel quick-panel"><div className="panel-heading"><div><h2>Acesso rápido</h2><p>Continue de onde sua equipe precisa.</p></div></div>
-            <Link className="quick-link" to="/inbox"><span className="quick-icon quick-purple"><MessageCircle size={17} /></span><span><strong>Caixa de entrada</strong><small>Gerencie conversas ativas</small></span><ArrowRight size={15} /></Link>
-            {roleCanManage(company?.role) && <Link className="quick-link" to="/knowledge"><span className="quick-icon quick-blue"><BookOpen size={17} /></span><span><strong>Base de conhecimento</strong><small>Documentos para sua IA</small></span><ArrowRight size={15} /></Link>}
-          </div>
-          {roleCanManage(company?.role) && <div className="panel processing-panel"><span className="processing-art"><FileText size={20} /></span><div><strong>Base de conhecimento</strong><p>{data.documents_processing} em processamento · {data.documents_failed} com falha</p><Link to="/knowledge">Ver documentos <ArrowRight size={13} /></Link></div></div>}
-        </div>
-      </section>
-    </div>
-  );
+    <section className="design-content-grid"><article className="panel design-follow-panel"><div className="design-section-heading"><div><span className="follow-up-alert"><Target size={14} /> AÇÃO DA EQUIPE</span><h2>Retornos manuais pendentes</h2><p>Leads para a equipe acompanhar. Esta lista não programa mensagens automáticas da IA.</p></div><strong>{data.follow_ups_due ?? 0}</strong></div><div className="design-lead-list">{(data.follow_up_conversations ?? []).map(conversation => <Link className="design-lead-row" key={conversation.id} to={`/inbox?conversation=${conversation.id}`}><span className="contact-avatar">{initial(conversation.contact.name || conversation.contact.phone || "?")}</span><span><b>{conversation.contact.name || formatPhone(conversation.contact.phone || conversation.contact.wa_id)}</b><small>{conversation.recommended_action || conversation.analysis_summary || "Retomar contato comercial"}</small></span><em>{temperatureLabel[conversation.lead_temperature ?? "unknown"]} · {conversation.purchase_intent_score ?? 0}%</em><ArrowRight size={14} /></Link>)}</div>{!(data.follow_up_conversations ?? []).length && <div className="follow-up-clear"><Check size={15} /> Nenhum retorno manual vencido agora.</div>}</article><article className="panel design-recent-panel"><div className="panel-heading"><div><h2>Conversas recentes</h2><p>Os atendimentos mais recentes da sua equipe.</p></div><Link className="text-link" to="/inbox">Ver todas <ArrowRight size={13} /></Link></div><div className="design-recent-list">{data.recent_conversations.map(conversation => <Link className="design-recent-row" key={conversation.id} to={`/inbox?conversation=${conversation.id}`}><span className="contact-avatar">{initial(conversation.contact.name || conversation.contact.phone || "?")}</span><span><b>{conversation.contact.name || formatPhone(conversation.contact.phone || conversation.contact.wa_id)}</b><small>{formatPhone(conversation.contact.phone || conversation.contact.wa_id)}</small></span><Badge tone={conversation.status === "closed" ? "neutral" : "brand"}>{statusLabel[conversation.status]}</Badge><time>{formatDate(conversation.last_message_at || conversation.created_at)}</time></Link>)}</div></article></section>
+    {roleCanManage(company?.role) && <CommercialSummary companyId={id} />}
+    <section className="design-bottom-grid"><article className="panel design-follow-summary" aria-label="Resumo dos contatos automáticos"><span className="eyebrow">RETOMADA AUTOMÁTICA</span><h2>A IA entrou em contato com {data.warm_follow_up_contacts_today ?? 0} {data.warm_follow_up_contacts_today === 1 ? "pessoa" : "pessoas"} hoje</h2><p>{data.warm_follow_up_delivered_today ?? 0} entregues · {data.warm_follow_up_replied_today ?? 0} responderam · {data.warm_follow_up_optouts_today ?? 0} descadastros · {data.warm_follow_up_failed_today ?? 0} falhas · {data.warm_follow_up_unknown_today ?? 0} incertos · {data.warm_follow_up_enabled ? "Automação ativa" : "Automação desativada"}</p><div className="design-five-metrics"><span>Entregues <b>{data.warm_follow_up_delivered_today ?? 0}</b></span><span>Respostas <b>{data.warm_follow_up_replied_today ?? 0}</b></span><span>Falhas <b>{data.warm_follow_up_failed_today ?? 0}</b></span></div>{(data.warm_follow_up_attempts ?? []).length > 0 && <div className="warm-follow-up-rows">{data.warm_follow_up_attempts?.map((attempt) => <Link key={attempt.id} to={`/inbox?conversation=${attempt.conversation_id}`}><strong>{attempt.contact_name}</strong><span>{attempt.status === "replied" ? "Respondeu" : attempt.status === "opted_out" ? "Descadastrou" : attempt.status === "sent" ? "Enviada" : attempt.status === "delivered" ? "Entregue" : attempt.status === "read" ? "Lida" : attempt.status === "failed" ? "Falhou" : attempt.status === "sending" ? "Enviando" : attempt.status === "unknown" ? "Estado incerto" : "Ignorada"} · {formatTime(attempt.created_at)}</span><ArrowRight size={14} /></Link>)}</div>}</article><article className="panel design-quick"><div className="panel-heading"><div><h2>Acesso rápido</h2><p>Continue de onde sua equipe precisa.</p></div></div><Link className="quick-link" to="/inbox"><MessageCircle size={16} /> Caixa de entrada <ArrowRight size={14} /></Link>{roleCanManage(company?.role) && <Link className="quick-link" to="/knowledge"><BookOpen size={16} /> Base de conhecimento <ArrowRight size={14} /></Link>}{roleCanManage(company?.role) && <p className="settings-note">{data.documents_processing} documentos em processamento · {data.documents_failed} com falha</p>}</article></section>
+    {roleCanManage(company?.role) && <OnboardingChecklist companyId={id} />}
+  </div>;
 }
 
 function OnboardingChecklist({ companyId }: { companyId: string }) {

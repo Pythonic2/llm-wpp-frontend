@@ -248,10 +248,28 @@ describe("Gest Tech protected app", () => {
     renderApp("/dashboard");
 
     expect(await screen.findByText("Conversas abertas")).toBeInTheDocument();
-    expect(screen.getAllByText("1", { selector: ".stat-number" })).toHaveLength(2);
+    const priorities = screen.getByRole("region", { name: "Prioridades da operação" });
+    expect(within(priorities).getByRole("link", { name: "Conversas abertas 1" })).toHaveAttribute("href", "/inbox");
+    const service = screen.getByRole("article", { name: "Atendimentos" });
+    expect(within(service).getByText("Atendimento humano")).toHaveTextContent("1");
+    expect(within(service).getByText("Atendidas pela IA")).toHaveTextContent("0%");
+    expect(within(service).getByText("Total de conversas · 2")).toBeInTheDocument();
     expect(screen.getByText("Olá, Ana 👋")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Retornos manuais pendentes" })).toBeInTheDocument();
     expect(screen.getByText(/Esta lista não programa mensagens automáticas da IA/)).toBeInTheDocument();
+  });
+
+  it("opens the device installation prompt from the dashboard", async () => {
+    renderApp("/dashboard");
+    await screen.findByText("Conversas abertas");
+    expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument();
+
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    const installEvent = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt });
+    act(() => window.dispatchEvent(installEvent));
+    fireEvent.click(await screen.findByRole("button", { name: "Instalar no celular" }));
+    await waitFor(() => expect(prompt).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument());
   });
 
   it("shows pending-order and unread-message badges, then announces a newly arrived order", async () => {
@@ -322,8 +340,9 @@ describe("Gest Tech protected app", () => {
     });
     renderApp("/dashboard");
     expect(await screen.findByRole("heading", { name: "A IA entrou em contato com 2 pessoas hoje" })).toBeInTheDocument();
-    expect(screen.getByText("Maria")).toBeInTheDocument();
-    expect(screen.getByText(/1 entregues/)).toBeInTheDocument();
+    const followUps = screen.getByRole("article", { name: "Resumo dos contatos automáticos" });
+    expect(within(followUps).getByRole("link", { name: /Maria.*Entregue/ })).toHaveAttribute("href", "/inbox?conversation=7");
+    expect(within(followUps).getByText(/1 entregues/)).toBeInTheDocument();
   });
 
   it("hides AI usage and does not request costs for a company administrator", async () => {
