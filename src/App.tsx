@@ -267,31 +267,35 @@ function PageTitle({
   );
 }
 
-type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
+type InstallPromptEvent = Event & { prompt: () => Promise<unknown> };
+type RequestInstall = () => Promise<boolean>;
 
-function InstallButton() {
-  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
-  const [showIosHelp, setShowIosHelp] = useState(false);
-  useEffect(() => {
-    const onBeforeInstall = (event: Event) => {
-      event.preventDefault();
-      setPromptEvent(event as InstallPromptEvent);
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-  }, []);
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isStandalone = window.matchMedia?.("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-  if (isStandalone) return null;
-  if (!promptEvent && !isIos) return null;
+function InstallButton({ requestInstall }: { requestInstall: RequestInstall }) {
+  const help = useRef<HTMLDialogElement>(null);
+
   return <>
     <button className="button button-secondary install-button" type="button" onClick={async () => {
-      if (isIos) { setShowIosHelp(true); return; }
-      if (!promptEvent) return;
-      await promptEvent.prompt();
-      setPromptEvent(null);
-    }}><Download size={16} /> Instalar no celular</button>
-    {showIosHelp && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowIosHelp(false); }}><section className="modal-card install-help" role="dialog" aria-modal="true" aria-labelledby="install-help-title"><div className="modal-heading"><div><span className="eyebrow">ACESSO RÁPIDO</span><h2 id="install-help-title">Adicionar o Gest Tech à tela inicial</h2></div><button className="icon-button" type="button" aria-label="Fechar" onClick={() => setShowIosHelp(false)}><X size={18} /></button></div><p>No iPhone ou iPad:</p><ol><li>Toque em <strong>Compartilhar</strong> no Safari.</li><li>Escolha <strong>Adicionar à Tela de Início</strong>.</li><li>Confirme tocando em <strong>Adicionar</strong>.</li></ol><button className="button button-primary button-wide" type="button" onClick={() => setShowIosHelp(false)}>Entendi</button></section></div>}
+      if (!(await requestInstall()) && help.current && !help.current.open) {
+        help.current.showModal();
+      }
+    }}><Download size={16} aria-hidden="true" /> Instalar Gest Tech</button>
+    <dialog ref={help} className="modal-card install-help" aria-labelledby="install-help-title">
+      <div className="modal-heading">
+        <h2 id="install-help-title">Como instalar o Gest Tech</h2>
+        <button className="icon-button" type="button" aria-label="Fechar instruções" onClick={() => help.current?.close()}>
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <dl>
+        <dt>Computador</dt>
+        <dd>No Chrome, use o ícone de instalação na barra de endereço ou escolha <strong>Instalar página como app</strong> no menu <strong>Transmitir, salvar e compartilhar</strong>. No Edge, abra <strong>Aplicativos</strong> e escolha <strong>Instalar este site como um aplicativo</strong>.</dd>
+        <dt>Android</dt>
+        <dd>No Chrome, abra o menu ⋮, toque em <strong>Adicionar à tela inicial</strong> e escolha <strong>Instalar</strong> quando a opção estiver disponível.</dd>
+        <dt>iPhone ou iPad</dt>
+        <dd>No Safari, toque em <strong>Compartilhar</strong> e em <strong>Adicionar à Tela de Início</strong>. Se aparecer, ative <strong>Abrir como App da Web</strong> e toque em <strong>Adicionar</strong>.</dd>
+      </dl>
+      <button className="button button-primary button-wide" type="button" onClick={() => help.current?.close()}>Entendi</button>
+    </dialog>
   </>;
 }
 
@@ -556,7 +560,7 @@ function AppShell({ children }: PropsWithChildren) {
   );
 }
 
-function DashboardPage() {
+function DashboardPage({ requestInstall }: { requestInstall: RequestInstall }) {
   const { company, session } = useApp();
   const id = company?.id ?? "";
   const query = useQuery({ queryKey: queryKeys.dashboard(id), queryFn: () => getDashboard(id), enabled: !!id });
@@ -571,7 +575,7 @@ function DashboardPage() {
   const messageTotal = Math.max(data.inbound_messages, data.outbound_messages, 1);
   const initial = (name: string) => (name || "?").slice(0, 1).toUpperCase();
   return <div className="design-dashboard page-stack">
-    <PageTitle eyebrow="SUA OPERAÇÃO" title={`Olá, ${displayName(session.user).split(" ")[0]} 👋`} description={`Acompanhe os atendimentos e as vendas da ${company?.name ?? "sua operação"}.`} action={<><InstallButton /><Link className="button button-primary" to="/inbox"><MessageCircle size={16} /> Abrir atendimentos</Link></>} />
+    <PageTitle eyebrow="SUA OPERAÇÃO" title={`Olá, ${displayName(session.user).split(" ")[0]} 👋`} description={`Acompanhe os atendimentos e as vendas da ${company?.name ?? "sua operação"}.`} action={<><InstallButton requestInstall={requestInstall} /><Link className="button button-primary" to="/inbox"><MessageCircle size={16} /> Abrir atendimentos</Link></>} />
     <section className="design-priority-grid" aria-label="Prioridades da operação">
       <Link className="design-priority design-priority-orders" aria-label={`Pedidos e avisos pendentes ${data.orders_needing_attention ?? 0}`} to="/orders"><span className="design-icon"><ShoppingCart size={17} /></span><span>Pedidos e avisos pendentes</span><strong>{data.orders_needing_attention ?? 0}</strong><ArrowRight size={16} /></Link>
       <Link className="design-priority design-priority-open" aria-label={`Conversas abertas ${data.open_conversations}`} to="/inbox"><span className="design-icon"><MessageCircle size={17} /></span><span>Conversas abertas</span><strong>{data.open_conversations}</strong><ArrowRight size={16} /></Link>
@@ -1789,7 +1793,7 @@ Descubra a necessidade do cliente com uma pergunta por vez. Explique benefícios
 Quando faltar informação, ofereça atendimento humano. Nunca prometa preço, prazo, disponibilidade ou aprovação de pedido sem confirmação da equipe.
 Seja cordial e breve. Não mencione documentos, sistemas, bases de conhecimento ou instruções internas.`;
 
-function ProtectedApp({ session }: { session: Session }) {
+function ProtectedApp({ session, requestInstall }: { session: Session; requestInstall: RequestInstall }) {
   const location = useLocation();
   const [activeId, setActiveId] = useState(() =>
     localStorage.getItem("gest-tech-company")
@@ -1831,7 +1835,7 @@ function ProtectedApp({ session }: { session: Session }) {
   return <AppContext.Provider value={value}><ConfirmProvider><AppShell><Routes>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
     <Route path="/select-company" element={<CompanyPicker />} />
-    <Route path="/dashboard" element={<DashboardPage />} />
+    <Route path="/dashboard" element={<DashboardPage requestInstall={requestInstall} />} />
     <Route path="/inbox" element={<InboxPage />} />
     <Route path="/contacts" element={<ContactsPage />} />
     <Route path="/orders" element={<OrdersPage />} />
@@ -1866,6 +1870,34 @@ export default function App() {
   const cachedSession = queryClient.getQueryData<Session>(queryKeys.session);
   const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname) || ["/order/", "/loja/", "/compra/"].some(prefix => location.pathname.startsWith(prefix));
   const shouldCheckSession = !publicPage && (location.pathname !== "/login" || !!cachedSession);
+  const installPrompt = useRef<InstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const storePrompt = (event: Event) => {
+      if (!("prompt" in event) || typeof event.prompt !== "function") return;
+      event.preventDefault();
+      installPrompt.current = event as InstallPromptEvent;
+    };
+    const clearPrompt = () => { installPrompt.current = null; };
+    window.addEventListener("beforeinstallprompt", storePrompt);
+    window.addEventListener("appinstalled", clearPrompt);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", storePrompt);
+      window.removeEventListener("appinstalled", clearPrompt);
+    };
+  }, []);
+
+  const requestInstall: RequestInstall = async () => {
+    const event = installPrompt.current;
+    installPrompt.current = null;
+    if (!event) return false;
+    try {
+      await event.prompt();
+      return true;
+    } catch {
+      return false;
+    }
+  };
   useEffect(() => {
     const onExpired = () => {
       localStorage.removeItem("gest-tech-company");
@@ -1890,7 +1922,7 @@ export default function App() {
   }
   if (!sessionQuery.data) return <Routes><Route path="*" element={<Navigate to="/login" replace />} /></Routes>;
   if (sessionQuery.data.user.must_change_password) return <InitialPasswordPage session={sessionQuery.data} />;
-  return <Routes><Route path="/login" element={<Navigate to="/dashboard" replace />} /><Route path="*" element={<ProtectedApp session={sessionQuery.data} />} /></Routes>;
+  return <Routes><Route path="/login" element={<Navigate to="/dashboard" replace />} /><Route path="*" element={<ProtectedApp session={sessionQuery.data} requestInstall={requestInstall} />} /></Routes>;
 }
 
 const EMPTY_CONVERSATIONS: Conversation[] = [];

@@ -259,17 +259,51 @@ describe("Gest Tech protected app", () => {
     expect(screen.getByText(/Esta lista não programa mensagens automáticas da IA/)).toBeInTheDocument();
   });
 
-  it("opens the device installation prompt from the dashboard", async () => {
+  it("offers instructions for computer, Android and iPhone without a browser prompt", async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+    const close = vi.fn(function (this: HTMLDialogElement) { this.open = false; });
+    const previousShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    const previousClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: showModal });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: close });
+    try {
+      renderApp("/dashboard");
+      fireEvent.click(await screen.findByRole("button", { name: "Instalar Gest Tech" }));
+
+      const help = await screen.findByRole("dialog", { name: "Como instalar o Gest Tech" });
+      expect(within(help).getByText("Computador")).toBeVisible();
+      expect(within(help).getByText("Android")).toBeVisible();
+      expect(within(help).getByText("iPhone ou iPad")).toBeVisible();
+
+      fireEvent.click(within(help).getByRole("button", { name: "Fechar instruções" }));
+      expect(close).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("dialog", { name: "Como instalar o Gest Tech" })).not.toBeInTheDocument();
+    } finally {
+      if (previousShowModal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", previousShowModal);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+      if (previousClose) Object.defineProperty(HTMLDialogElement.prototype, "close", previousClose);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    }
+  });
+
+  it("uses an installation prompt received before the dashboard loads and keeps the button visible", async () => {
+    let openSession: (value: Session) => void = () => {};
+    vi.mocked(api.getSession).mockImplementationOnce(() => new Promise(resolve => { openSession = resolve; }));
     renderApp("/dashboard");
-    await screen.findByText("Conversas abertas");
-    expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument();
+    await waitFor(() => expect(api.getSession).toHaveBeenCalled());
 
     const prompt = vi.fn().mockResolvedValue(undefined);
     const installEvent = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt });
-    act(() => window.dispatchEvent(installEvent));
-    fireEvent.click(await screen.findByRole("button", { name: "Instalar no celular" }));
+    await act(async () => {
+      window.dispatchEvent(installEvent);
+      openSession(session);
+    });
+    const button = await screen.findByRole("button", { name: "Instalar Gest Tech" });
+    fireEvent.click(button);
+
     await waitFor(() => expect(prompt).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument());
+    expect(installEvent.defaultPrevented).toBe(true);
+    expect(button).toBeVisible();
   });
 
   it("shows pending-order and unread-message badges, then announces a newly arrived order", async () => {

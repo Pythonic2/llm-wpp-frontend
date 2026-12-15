@@ -121,9 +121,13 @@ body {
   background: #4637b1;
 }
 
+.design-dashboard .page-actions { flex-wrap: wrap; }
 .install-button { color: var(--ds-accent); }
-.install-help p { margin-top: 18px; color: var(--ds-muted); }
-.install-help ol { margin: 10px 0 20px; padding-left: 20px; color: var(--ds-muted); line-height: 1.8; }
+.install-help { width: min(calc(100% - 28px), 470px); margin: auto; }
+.install-help::backdrop { background: #151e3b70; }
+.install-help dl { margin: 18px 0 22px; }
+.install-help dt { margin-top: 14px; font-weight: 700; }
+.install-help dd { margin: 5px 0 0; color: var(--ds-muted); line-height: 1.55; }
 
 .design-dashboard { --design-gap: 18px; }
 .design-priority-grid, .design-summary-grid, .design-content-grid, .design-bottom-grid { display: grid; gap: var(--design-gap); }
