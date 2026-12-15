@@ -114,9 +114,23 @@ export function PaymentIntegrations({ companyId }: { companyId: string }) {
             <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer">Abrir painel do Mercado Pago ↗</a>
           </div>
           <p>Use as duas credenciais da mesma aplicação e do mesmo ambiente.</p>
-          <label className="merchant-field">Ambiente<select value={selected} disabled={action.isPending} onChange={event => { clear(); setEnvironment(event.target.value); }}>
-            <option value="sandbox">Teste</option><option value="production">Produção</option>
-          </select></label>
+          <fieldset className="merchant-environment" disabled={action.isPending}>
+            <legend>Ambiente</legend>
+            <div className="merchant-environment-options">
+              {[["sandbox", "Teste"], ["production", "Produção"]].map(([value, label]) => (
+                <label className="merchant-environment-choice" key={value}>
+                  <input
+                    type="radio"
+                    name={`merchant-environment-${companyId}`}
+                    value={value}
+                    checked={selected === value}
+                    onChange={() => { clear(); setEnvironment(value); }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="merchant-key-fields">
             <label className="merchant-field">Access Token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} placeholder="Cole o Access Token" /></label>
             <label className="merchant-field">Chave secreta dos Webhooks<input type="password" autoComplete="off" value={secret} onChange={event => setSecret(event.target.value)} placeholder="Cole a chave secreta" /></label>

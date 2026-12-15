@@ -95,7 +95,19 @@
   width: 100%; min-width: 0; padding: 10px 12px; min-height: 42px; font-size: 14px; font-weight: 400;
   border: 1px solid #ced7ec; border-radius: 9px; background: white; color: #253456;
 }
-.merchant-credentials select { max-width: 300px; }
+.merchant-environment { min-width: 0; margin: 0; padding: 0; border: 0; }
+.merchant-environment legend { margin-bottom: 6px; padding: 0; color: #364464; font-size: 13px; font-weight: 600; }
+.merchant-environment-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 300px; }
+.merchant-environment-choice {
+  display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 12px;
+  border: 1px solid #ced7ec; border-radius: 9px; background: #fff;
+  color: #364464; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.merchant-environment-choice input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #5c48d0; }
+.merchant-environment-choice:hover { border-color: #8c7deb; }
+.merchant-environment-choice:has(:checked) { border-color: #7764e0; background: #efedff; color: #4331a3; }
+.merchant-environment-choice:has(:focus-visible) { outline: 2px solid #6855d6; outline-offset: 2px; }
+.merchant-environment:disabled .merchant-environment-choice { opacity: .65; cursor: default; }
 .merchant-help { background: #f6f8ff; padding: 12px 14px; border-radius: 10px; font-size: 13px; }
 .merchant-help ol { margin: 12px 0; padding-left: 18px; list-style-type: decimal; }
 .merchant-endpoint { padding: 8px 13px; border-radius: 8px; background: white; margin-bottom: 10px; }

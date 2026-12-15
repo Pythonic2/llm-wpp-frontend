@@ -112,6 +112,28 @@ describe("Checkout de pedidos", () => {
     expect(screen.queryByText("Copiar link de checkout")).toBeNull();
     expect(screen.queryByText("Enviar pedido ao cliente")).toBeNull();
   });
+  it("troca o ambiente do Mercado Pago e limpa as credenciais digitadas", async () => {
+    vi.mocked(api.listPaymentIntegrations).mockResolvedValue([]);
+    vi.mocked(api.getCheckoutBranding).mockResolvedValue({ checkout_logo_asset_id: null });
+    setup("", true);
+    const sandbox = await screen.findByRole("radio", { name: "Teste" });
+    const production = screen.getByRole("radio", { name: "Produção" });
+    const token = screen.getByLabelText("Access Token");
+    const secret = screen.getByLabelText("Chave secreta dos Webhooks");
+    const save = screen.getByRole("button", { name: "Salvar e testar token" });
+
+    expect(sandbox).toBeChecked();
+    fireEvent.change(token, { target: { value: "token-ficticio" } });
+    fireEvent.change(secret, { target: { value: "chave-ficticia" } });
+    expect(save).toBeEnabled();
+
+    fireEvent.click(production);
+    expect(production).toBeChecked();
+    expect(sandbox).not.toBeChecked();
+    expect(token).toHaveValue("");
+    expect(secret).toHaveValue("");
+    expect(save).toBeDisabled();
+  });
   it("envia o logotipo em uma seção própria e mantém as credenciais fechadas", async () => {
     vi.mocked(api.listPaymentIntegrations).mockResolvedValue([{ provider: "mercado_pago", environment: "sandbox", state: "connected", payments_enabled: true } as api.PaymentIntegration]);
     vi.mocked(api.getCheckoutBranding).mockResolvedValue({ checkout_logo_asset_id: null });
