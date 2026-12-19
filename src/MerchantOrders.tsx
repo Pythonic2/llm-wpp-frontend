@@ -61,7 +61,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   const [surcharge, setSurcharge] = useState(order.surcharge_amount ?? "0");
   const [shipping, setShipping] = useState(order.shipping_amount ?? "0");
   const [notes, setNotes] = useState(order.commercial_notes ?? "");
-  const [expires, setExpires] = useState(order.payment_expires_at ? new Date(Date.parse(order.payment_expires_at) - new Date(order.payment_expires_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+  const [expires, setExpires] = useState(order.payment_expires_at && Date.parse(order.payment_expires_at) > Date.now() ? new Date(Date.parse(order.payment_expires_at) - new Date(order.payment_expires_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
   const term = search.trim();
   const catalog = useQuery({
     queryKey: ["order-catalog", companyId, order.business_unit_id, term],
@@ -120,7 +120,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
     <label>Validade da cobrança (opcional)<input type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>
     <p className="settings-note">Taxas, juros e parcelamento seguem as configurações da conta Mercado Pago.</p>
     <label>Observações comerciais<textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} /></label>
-    <button className="button button-primary button-small" disabled={save.isPending || !lines.length || lines.some(line => !line.reviewed || !line.catalog_item_id || !line.unit_price) || !provider || !method} onClick={() => save.mutate()}>{save.isPending ? "Salvando…" : "Salvar conferência e condições"}</button>
+    <button className="button button-primary button-small" disabled={save.isPending || !lines.length || lines.some(line => !line.reviewed || !line.catalog_item_id || !(line.unit_price || choices.find(item => item.id === line.catalog_item_id)?.promotional_price || choices.find(item => item.id === line.catalog_item_id)?.sale_price)) || !provider || !method} onClick={() => save.mutate()}>{save.isPending ? "Salvando…" : "Salvar conferência e condições"}</button>
     {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
   </section>;
 }
@@ -193,9 +193,9 @@ function ApprovedOrder({ companyId, order, canDecide }: { companyId: string; ord
     onSettled: refresh,
     onError: cause => setError(errorMessage(cause)),
   });
-  const expired = !!order.payment_expires_at && Date.parse(order.payment_expires_at) <= Date.now();
+  const expired = order.checkout_state === "expired" || !!order.payment_expires_at && Date.parse(order.payment_expires_at) <= Date.now();
   const state = order.checkout_state === "ready" && payment.data ? payment.data : order.checkout_state;
-  const available = (!state || state === "ready") && !expired;
+  const available = (!state || state === "ready") && !expired || state === "expired";
   const resend = order.customer_notice_status === "sent";
   return <>
     <div className="merchant-delivery">
@@ -208,7 +208,7 @@ function ApprovedOrder({ companyId, order, canDecide }: { companyId: string; ord
       <button className="button button-primary" disabled={action.isPending || ["sending", "unknown"].includes(order.customer_notice_status)}
         onClick={() => action.mutate(resend ? "resend" : "send")}><Send size={16} />{action.isPending && action.variables !== "link" ? "Enviando…" : resend ? "Reenviar pedido ao cliente" : "Enviar pedido ao cliente"}</button>
     </div>}
-    {expired && (!state || state === "ready") && <p className="merchant-note warning">A validade deste checkout terminou.</p>}
+    {expired && <p className="merchant-note warning">A validade deste checkout terminou. Edite o pedido para atualizar valores ou validade e gere um novo link.</p>}
     {payment.isError && state === "ready" && <p role="alert" className="merchant-note warning">Não foi possível atualizar o pagamento. {errorMessage(payment.error)}</p>}
     {notice && <p className="merchant-note" role="status">{notice}</p>}
     {(error || order.customer_notice_error) && available && <p className="merchant-note warning" role="alert">{error || order.customer_notice_error}</p>}
@@ -274,12 +274,14 @@ export function MerchantOrders({ companyId, canDecide }: { companyId: string; ca
           {order.summary && (pending ? <p className="merchant-context">{order.summary}</p> :
             <details className="merchant-context"><summary>Resumo da conversa</summary><p>{order.summary}</p></details>)}
           {order.total && <div className="merchant-total"><span>Total do pedido</span><strong>{money(order.total)}</strong></div>}
-          {pending && canDecide && <>
+          {(pending || approved && (order.checkout_state === "expired" || !!order.payment_expires_at && Date.parse(order.payment_expires_at) <= Date.now())) && canDecide && <>
             {inReview && <ReviewEditor companyId={companyId} order={order} onDone={() => setEditing(null)} />}
             <div className="merchant-actions">
-              <button className="button button-secondary" onClick={() => setEditing(inReview ? null : order.id)}><PencilLine size={15} />{inReview ? "Fechar conferência" : "Conferir itens e pagamento"}</button>
-              <button className="button button-secondary merchant-danger" disabled={decision.isPending || inReview} onClick={() => decision.mutate({ order, action: "reject" })}>Rejeitar</button>
-              <button className="button button-primary" disabled={decision.isPending || !ready || inReview} onClick={() => decision.mutate({ order, action: "approve" })}><Check size={16} />Aprovar</button>
+              <button className="button button-secondary" onClick={() => setEditing(inReview ? null : order.id)}><PencilLine size={15} />{inReview ? "Fechar edição" : approved ? "Editar pedido e checkout" : "Conferir itens e pagamento"}</button>
+              {pending && <>
+                <button className="button button-secondary merchant-danger" disabled={decision.isPending || inReview} onClick={() => decision.mutate({ order, action: "reject" })}>Rejeitar</button>
+                <button className="button button-primary" disabled={decision.isPending || !ready || inReview} onClick={() => decision.mutate({ order, action: "approve" })}><Check size={16} />Aprovar</button>
+              </>}
             </div>
           </>}
           {approved && <ApprovedOrder companyId={companyId} order={order} canDecide={canDecide} />}
