@@ -475,6 +475,7 @@ export async function listMediaAssets(
 }
 
 export interface MediaAssetInput {
+  business_unit_id?: string;
   name: string;
   description: string;
   category: number | null;
@@ -493,6 +494,7 @@ export async function createMediaAsset(
 ): Promise<MediaAsset> {
   const body = new FormData();
   body.set("name", values.name);
+  if (values.business_unit_id) body.set("business_unit_id", values.business_unit_id);
   body.set("description", values.description);
   if (values.category !== null) body.set("category", String(values.category));
   body.set("tags", JSON.stringify(values.tags));

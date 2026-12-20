@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { createContact, errorMessage, getCompany, getOrder, http, listContacts, listConversations, listMediaAssets, listMembers, listOrders, companyPath } from "./api";
-import type { Membership } from "./types";
+import { createContact, createMediaAssets, errorMessage, getCompany, getMediaAssetBlob, getOrder, http, listContacts, listConversations, listMediaAssets, listMembers, listOrders, companyPath } from "./api";
+import type { MediaAsset, Membership } from "./types";
 import {
   cancelSale, correctSaleAttribution, createCategory, createSale, downloadReport, getFinanceDashboard,
   listCatalog, listCategories, listPaymentMethods, listSales, recordSalePayment,
   saveCatalogItem, savePaymentMethod, type CatalogItem, type Breakdown, type Sale,
 } from "./commercialApi";
 import "./commercial.css";
+import "./commercial-media.css";
 import { CatalogShare } from "./CatalogShare";
 
 type Props = { companyId: string };
@@ -31,10 +32,15 @@ export function CatalogPage({ companyId }: Props) {
   const [form, setForm] = useState<Partial<CatalogItem> | null>(null);
   const [categoryName, setCategoryName] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const items = useQuery({ queryKey: ["commercial-catalog", companyId, search], queryFn: () => listCatalog(companyId, { search, page_size: 100 }) });
   const categories = useQuery({ queryKey: ["commercial-categories", companyId], queryFn: () => listCategories(companyId) });
   const media = useQuery({ queryKey: ["commercial-media", companyId], queryFn: () => listMediaAssets(companyId, { page_size: 100 }) });
+  const units = useQuery({ queryKey: ["commercial-units", companyId], queryFn: async () => (await http.get<{ results: Array<{ id: string; is_default: boolean }> }>(companyPath(companyId, "units/"))).data });
   const company = useQuery({ queryKey: ["company", companyId], queryFn: () => getCompany(companyId) });
+  const defaultUnitId = units.data?.results.find(unit => unit.is_default)?.id;
+  const uploadUnitId = form?.business_unit_id || defaultUnitId;
+  const unitImages = media.data?.results.filter(asset => asset.file_type === "image" && asset.business_unit_id === uploadUnitId) || [];
   const save = useMutation({ mutationFn: () => saveCatalogItem(companyId, {
     name: form?.name?.trim(), kind: form?.kind || "service", category: form?.category || null,
     description: form?.description || "", price_mode: form?.price_mode || "quote",
@@ -46,6 +52,31 @@ export function CatalogPage({ companyId }: Props) {
     variants: form?.variants || [], media_assets: form?.media_assets || [],
   }, form?.id), onSuccess: async () => { setForm(null); setFeedback("Item salvo."); await cache.invalidateQueries({ queryKey: ["commercial-catalog", companyId] }); }, onError: e => setFeedback(errorMessage(e)) });
   const addCategory = useMutation({ mutationFn: () => createCategory(companyId, categoryName.trim()), onSuccess: async () => { setCategoryName(""); await cache.invalidateQueries({ queryKey: ["commercial-categories", companyId] }); }, onError: e => setFeedback(errorMessage(e)) });
+  const uploadPhoto = useMutation({
+    mutationFn: (files: File[]) => {
+      const productName = form?.name?.trim() || files[0]?.name.replace(/\.[^.]+$/, "") || "Produto";
+      return createMediaAssets(companyId, {
+        ...(uploadUnitId ? { business_unit_id: uploadUnitId } : {}),
+        name: productName,
+        description: `Foto do produto ${productName}.`,
+        category: null,
+        tags: [productName],
+        keywords: [productName],
+        product_service: productName,
+        search_text: `Foto, imagem e apresentação do produto ${productName}.`,
+        is_active: true,
+        allow_ai_send: true,
+      }, files);
+    },
+    onSuccess: async assets => {
+      setForm(current => current ? { ...current, media_assets: [...new Set([...(current.media_assets || []), ...assets.map(asset => asset.id)])] } : current);
+      setFeedback(`${assets.length} ${assets.length === 1 ? "foto adicionada" : "fotos adicionadas"} à biblioteca. Salve o item para concluir o vínculo.`);
+      await cache.invalidateQueries({ queryKey: ["commercial-media", companyId] });
+      await cache.invalidateQueries({ queryKey: ["media-assets", companyId] });
+    },
+    onError: e => setFeedback(errorMessage(e)),
+    onSettled: () => setUploadingPhoto(false),
+  });
   return <div className="page-stack commercial-page">
     <div className="commercial-heading"><div><small>GESTÃO COMERCIAL</small><h1>Catálogo</h1><p>Cadastre produtos e serviços sem exigir estoque ou custos.</p></div><button className="button button-primary" onClick={() => { setFeedback(""); setForm({ kind: company.data?.business_profile === "products" ? "product" : "service", price_mode: "quote", is_active: true, unit: "unidade" }); }}>Novo item</button></div>
     <CatalogShare companyId={companyId} />
@@ -66,12 +97,40 @@ export function CatalogPage({ companyId }: Props) {
       {form.kind === "service" && <Field label="Duração em minutos (opcional)"><input type="number" min="0" value={form.duration_minutes || ""} onChange={e => setForm({ ...form, duration_minutes: e.target.value ? Number(e.target.value) : null })} /></Field>}
       <Field label="Descrição pública"><textarea value={form.description || ""} onChange={e => setForm({ ...form, description: e.target.value })} /></Field>
       <Field label="Variações (opcional, uma por linha)"><textarea value={(form.variants || []).join("\n")} onChange={e => setForm({ ...form, variants: e.target.value.split("\n").map(x => x.trim()).filter(Boolean) })} /></Field>
-      <Field label="Mídias vinculadas (opcional)"><select multiple value={form.media_assets || []} onChange={e => setForm({ ...form, media_assets: Array.from(e.target.selectedOptions, x => x.value) })}>{media.data?.results.map(asset => <option key={asset.id} value={asset.id}>{asset.name} · {asset.file_type}</option>)}</select><small>Use Ctrl ou Cmd para selecionar várias.</small></Field>
+      <div className="commercial-field commercial-product-media"><span>Fotos do produto</span><small>As imagens vinculadas ficam disponíveis para a IA enviar quando o cliente pedir fotos deste produto.</small>
+        <label className="commercial-photo-upload"><input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploadPhoto.isPending || !uploadUnitId} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; if (files.length) { setFeedback(""); setUploadingPhoto(true); uploadPhoto.mutate(files); } }} /><span>{uploadPhoto.isPending ? "Enviando foto…" : "Adicionar foto do computador"}</span></label>
+        {!uploadUnitId && <small>Carregando a unidade do catálogo…</small>}
+        {units.isError && wrap(units.error)}
+        {media.isError && wrap(media.error)}
+        <div className="commercial-product-media-grid">{unitImages.map(asset => <label className={`commercial-product-photo ${form.media_assets?.includes(asset.id) ? "selected" : ""}`} key={asset.id}>
+          <input type="checkbox" checked={form.media_assets?.includes(asset.id) || false} onChange={event => setForm(current => current ? { ...current, media_assets: event.target.checked ? [...new Set([...(current.media_assets || []), asset.id])] : (current.media_assets || []).filter(id => id !== asset.id) } : current)} />
+          <CatalogMediaPreview asset={asset} />
+          <span><strong>{asset.name}</strong><small>{asset.status === "ready" ? "Pronta" : asset.status === "failed" ? "Falhou" : "Processando"}{asset.allow_ai_send ? " · IA pode enviar" : " · envio manual"}</small></span>
+        </label>)}</div>
+        {!media.isPending && uploadUnitId && !unitImages.length && <small>Nenhuma foto cadastrada ainda. Adicione uma aqui ou envie pela biblioteca de mídias.</small>}
+      </div>
       <Field label="Observações internas"><textarea value={form.internal_notes || ""} onChange={e => setForm({ ...form, internal_notes: e.target.value })} /></Field>
       <Field label="Situação"><select value={form.is_active === false ? "inactive" : "active"} onChange={e => setForm({ ...form, is_active: e.target.value === "active" })}><option value="active">Ativo</option><option value="inactive">Inativo</option></select></Field>
-    </div>{feedback && <p role="status" className="commercial-error">{feedback}</p>}<div className="commercial-dialog-actions"><button type="button" className="button button-secondary" onClick={() => setForm(null)}>Voltar</button><button className="button button-primary" disabled={save.isPending}>Salvar item</button></div></form></div>}
+    </div>{feedback && <p role="status" className="commercial-error">{feedback}</p>}<div className="commercial-dialog-actions"><button type="button" className="button button-secondary" onClick={() => setForm(null)}>Voltar</button><button className="button button-primary" disabled={save.isPending || uploadingPhoto}>Salvar item</button></div></form></div>}
     {!form && feedback && <p role="status">{feedback}</p>}
   </div>;
+}
+
+function CatalogMediaPreview({ asset }: { asset: MediaAsset }) {
+  const [source, setSource] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    setFailed(false);
+    void getMediaAssetBlob(asset.download_url).then(blob => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(blob);
+      setSource(objectUrl);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [asset.download_url]);
+  return source ? <img src={source} alt="" loading="lazy" /> : <span className="commercial-product-photo-placeholder">{failed ? "Prévia indisponível" : "Carregando foto…"}</span>;
 }
 
 type DraftLine = { catalog_item_id: string; name: string; kind: "product" | "service"; quantity: string; unit_price: string; unit_cost: string; discount_amount: string };
