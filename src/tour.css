@@ -1,12 +1,12 @@
 .tour-trigger{display:inline-flex;align-items:center;gap:6px;border:1px solid #dfe3f4;border-radius:8px;background:#f6f7ff;color:#525fc5;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer}
 .tour-trigger:hover,.tour-trigger:focus-visible{background:#e9ecff;outline-color:#6874e7}
 .tour-backdrop{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:rgba(20,29,54,.56)}
-.tour-dialog{display:flex;flex-direction:column;width:min(960px,100%);max-height:min(760px,calc(100dvh - 36px));overflow:hidden;border:1px solid #e2e6f2;border-radius:18px;background:#fff;box-shadow:0 24px 70px rgba(21,34,71,.22);color:#25304d}
-.tour-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 25px;border-bottom:1px solid #e9ecf4}
+.tour-dialog{display:flex;flex-direction:column;width:min(960px,100%);height:min(760px,calc(100dvh - 36px));max-height:calc(100dvh - 36px);overflow:hidden;border:1px solid #e2e6f2;border-radius:18px;background:#fff;box-shadow:0 24px 70px rgba(21,34,71,.22);color:#25304d}
+.tour-header{display:flex;flex:0 0 auto;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 25px;border-bottom:1px solid #e9ecf4}
 .tour-eyebrow,.tour-count{display:block;color:#6d79bb;font-size:10px;font-weight:800;letter-spacing:.1em}
 .tour-header h2{margin:6px 0;font-size:23px;line-height:1.2}.tour-header p{color:#6f7890;font-size:12px;line-height:1.5}
 .tour-close{display:grid;place-items:center;flex:0 0 auto;width:32px;height:32px;border:1px solid #e6e8f0;border-radius:8px;background:#fff;color:#67728c;cursor:pointer}
-.tour-body{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:0;overflow:hidden}
+.tour-body{display:grid;flex:1 1 auto;grid-template-columns:245px minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0;overflow:hidden}
 .tour-topics{display:flex;flex-direction:column;gap:3px;overflow:auto;padding:15px 11px;border-right:1px solid #e9ecf4;background:#fafbff}
 .tour-topic{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 11px;border:0;border-radius:8px;background:transparent;color:#606a82;text-align:left;font-size:12px;cursor:pointer}
 .tour-topic:hover,.tour-topic.active{background:#ebedff;color:#505ec9}.tour-topic.active{font-weight:700}
