@@ -46,6 +46,9 @@ const path = (companyId: string, suffix: string) => companyPath(companyId, suffi
 export async function listCategories(id: string) { return (await http.get<CatalogCategory[]>(path(id, "catalog/categories/"))).data; }
 export async function createCategory(id: string, name: string) { return (await http.post<CatalogCategory>(path(id, "catalog/categories/"), { name })).data; }
 export async function listCatalog(id: string, params: Record<string, string | number> = {}) { return (await http.get<Page<CatalogItem>>(path(id, "catalog/items/"), { params })).data; }
+export async function getCatalogItem(companyId: string, itemId: string) {
+  return (await http.get<CatalogItem>(path(companyId, `catalog/items/${itemId}/`))).data;
+}
 export async function saveCatalogItem(id: string, values: Record<string, unknown>, itemId?: string) {
   return (itemId ? await http.patch<CatalogItem>(path(id, `catalog/items/${itemId}/`), values) : await http.post<CatalogItem>(path(id, "catalog/items/"), values)).data;
 }

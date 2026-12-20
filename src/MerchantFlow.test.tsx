@@ -5,17 +5,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MerchantOrders } from "./MerchantOrders";
 import { PaymentIntegrations } from "./PaymentIntegrations";
 import * as api from "./api";
-import { listCatalog } from "./commercialApi";
-import type { CatalogItem } from "./commercialApi";
+import { getCatalogItem, listCatalog, type CatalogItem } from "./commercialApi";
 import type { Order } from "./types";
 
 vi.mock("./api", async () => ({
   ...await vi.importActual<typeof import("./api")>("./api"),
-  listOrders: vi.fn(), orderCheckoutAction: vi.fn(), getCheckoutBranding: vi.fn(),
+  listOrders: vi.fn(), orderCheckoutAction: vi.fn(), getCheckoutBranding: vi.fn(), reviewOrder: vi.fn(),
   listPaymentIntegrations: vi.fn(), uploadCheckoutLogo: vi.fn(),
 }));
+vi.mock("./commercialApi", () => ({ getCatalogItem: vi.fn(), listCatalog: vi.fn() }));
 
-vi.mock("./commercialApi", () => ({ listCatalog: vi.fn() }));
 
 const link = location.origin + "/order/52b8ac54-06c9-482e-81b2-c71b55cb2b00";
 const result = { checkout_url: link, checkout_state: "ready", notice_status: "not_sent", notice_error: "" };
@@ -73,6 +72,29 @@ it("busca e troca um produto pelo serviço escolhido na conferência", async () 
   expect(screen.getByLabelText("Produto ou serviço")).toHaveValue("service");
   expect(screen.getByLabelText("Valor unitário (R$)")).toHaveValue(80);
   expect(screen.getByRole("button", { name: "Salvar conferência e condições" })).toBeDisabled();
+});
+
+it.each([
+  ["149.90", "349.90", null, 149.9],
+  [null, "349.90", null, 349.9],
+  [null, null, null, null],
+  ["149.90", "349.90", "120.00", 120],
+] as const)("preenche o valor do item associado (%s, %s, %s)", async (promotion, sale, saved, expected) => {
+  vi.mocked(listCatalog).mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
+  vi.mocked(getCatalogItem).mockResolvedValue({ id: "crm", is_active: true, promotional_price: promotion, sale_price: sale } as CatalogItem);
+  vi.mocked(api.listPaymentIntegrations).mockResolvedValue([]);
+  setup("", false, { status: "awaiting_approval", items: [{ catalog_item_id: "crm", name: "CRM", unit_price: saved }] });
+  fireEvent.click(await screen.findByRole("button", { name: "Conferir itens e pagamento" }));
+  const price = screen.getByLabelText("Valor unitário (R$)");
+  await waitFor(() => expect(price).toHaveValue(expected));
+  if (expected === null) return;
+  fireEvent.change(price, { target: { value: "130" } });
+  fireEvent.change(screen.getByLabelText("Desconto (R$)"), { target: { value: "10" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Conferi a associação/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar conferência e condições" }));
+  await waitFor(() => expect(api.reviewOrder).toHaveBeenCalledWith("co", "order-1", expect.objectContaining({
+    items: [expect.objectContaining({ unit_price: "130", discount_amount: "10", reviewed: true })],
+  })));
 });
 
 describe("Checkout de pedidos", () => {

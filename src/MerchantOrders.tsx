@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, Copy, CreditCard, MessageCircle, Package, PencilLine, Send, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { decideOrder, errorMessage, listOrders, listPaymentIntegrations, orderCheckoutAction, reviewOrder } from "./api";
-import { listCatalog } from "./commercialApi";
+import { getCatalogItem, listCatalog } from "./commercialApi";
 import type { CatalogItem } from "./commercialApi";
 import type { Order } from "./types";
 import "./merchant.css";
 
-type DraftLine = { catalog_item_id: string; quantity: string; unit_price: string; discount_amount: string; surcharge_amount: string; evidence_message_id: number | null; evidence_text: string; source: "ai" | "human"; reviewed: boolean };
+type DraftLine = { catalog_item_id: string; quantity: string; unit_price: string | null; discount_amount: string; surcharge_amount: string; evidence_message_id: number | null; evidence_text: string; source: "ai" | "human"; reviewed: boolean };
+const catalogPrice = (item?: CatalogItem) => item?.promotional_price || item?.sale_price || "";
 const amount = (value: string | number | null | undefined) => String(value ?? "");
 const draftLine = (line?: Order["items"][number]): DraftLine => ({
-  catalog_item_id: line?.catalog_item_id ?? "", quantity: line?.quantity || "1", unit_price: amount(line?.unit_price),
+  catalog_item_id: line?.catalog_item_id ?? "", quantity: line?.quantity || "1", unit_price: line?.unit_price == null || line.unit_price === "" ? null : amount(line.unit_price),
   discount_amount: line?.discount_amount ?? "0", surcharge_amount: line?.surcharge_amount ?? "0",
   evidence_message_id: line?.evidence_message_id ?? null, evidence_text: line?.evidence_text ?? "",
   source: line?.source ?? "human", reviewed: false,
@@ -49,11 +50,23 @@ function OrderConversationContext({ order }: { order: Order }) {
 }
 
 function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: Order; onDone: () => void }) {
-  const [lines, setLines] = useState<DraftLine[]>(order.items.length ? order.items.map(draftLine) : [draftLine()]);
   const [search, setSearch] = useState("");
   const [selectedNames, setSelectedNames] = useState<Record<string, string>>(() => Object.fromEntries(
     order.items.flatMap(item => item.catalog_item_id ? [[item.catalog_item_id, item.name] as const] : []),
   ));
+  const [drafts, setLines] = useState<DraftLine[]>(order.items.length ? order.items.map(draftLine) : [draftLine()]);
+  const missingPriceIds = [...new Set(drafts.filter(line => line.unit_price === null && line.catalog_item_id).map(line => line.catalog_item_id))];
+  const catalogItems = useQueries({
+    queries: missingPriceIds.map(id => ({
+      queryKey: ["order-catalog-item", companyId, id],
+      queryFn: () => getCatalogItem(companyId, id),
+    })),
+  });
+  const lines = drafts.map(line => {
+    const item = catalogItems[missingPriceIds.indexOf(line.catalog_item_id)]?.data;
+    const eligible = item?.is_active && (!order.business_unit_id || item.business_unit_id === order.business_unit_id);
+    return { ...line, unit_price: line.unit_price ?? (eligible ? catalogPrice(item) : "") };
+  });
   const [provider, setProvider] = useState<string>(order.payment_provider === "mercado_pago" ? "mercado_pago" : "");
   const [method, setMethod] = useState<string>(order.payment_method ?? "");
   const [installments, setInstallments] = useState(order.installments ?? 1);
@@ -91,7 +104,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
   const choose = (index: number, id: string) => {
     const item: CatalogItem | undefined = choices.find(candidate => candidate.id === id);
     if (item) setSelectedNames(current => ({ ...current, [item.id]: item.name }));
-    update(index, { catalog_item_id: id, unit_price: item?.promotional_price ?? item?.sale_price ?? "", reviewed: false });
+    update(index, { catalog_item_id: id, unit_price: catalogPrice(item), reviewed: false });
   };
   return <section className="order-review-editor" aria-label="Conferência do pedido">
     <h3>Conferir itens e valores</h3><p>Compare cada sugestão com a conversa. Todo item precisa de associação, preço e conferência humana.</p>
@@ -107,7 +120,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
         {choices.map(item => <option key={item.id} value={item.id}>{item.name} · {item.kind === "service" ? "Serviço" : "Produto"}</option>)}
       </select></label>
       <div className="order-review-numbers"><label>Quantidade<input type="number" min="0.001" step="0.001" value={line.quantity} onChange={event => update(index, { quantity: event.target.value })} /></label><label>Valor unitário (R$)<input type="number" min="0" step="0.01" value={line.unit_price} onChange={event => update(index, { unit_price: event.target.value })} /></label><label>Desconto (R$)<input type="number" min="0" step="0.01" value={line.discount_amount} onChange={event => update(index, { discount_amount: event.target.value })} /></label><label>Acréscimo (R$)<input type="number" min="0" step="0.01" value={line.surcharge_amount} onChange={event => update(index, { surcharge_amount: event.target.value })} /></label></div>
-      <label><input type="checkbox" checked={line.reviewed} onChange={event => update(index, { reviewed: event.target.checked })} /> Conferi a associação, quantidade e preço deste item</label>
+      <label><input type="checkbox" disabled={!line.unit_price} checked={line.reviewed} onChange={event => update(index, { unit_price: line.unit_price, reviewed: event.target.checked })} /> Conferi a associação, quantidade e preço deste item</label>
       <button type="button" className="button button-secondary button-small" onClick={() => setLines(current => current.filter((_, row) => row !== index))}>Remover item</button>
     </div>)}
     <button type="button" className="button button-secondary button-small" onClick={() => setLines(current => [...current, draftLine()])}>Adicionar produto ou serviço</button>
@@ -120,7 +133,7 @@ function ReviewEditor({ companyId, order, onDone }: { companyId: string; order: 
     <label>Validade da cobrança (opcional)<input type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>
     <p className="settings-note">Taxas, juros e parcelamento seguem as configurações da conta Mercado Pago.</p>
     <label>Observações comerciais<textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} /></label>
-    <button className="button button-primary button-small" disabled={save.isPending || !lines.length || lines.some(line => !line.reviewed || !line.catalog_item_id || !(line.unit_price || choices.find(item => item.id === line.catalog_item_id)?.promotional_price || choices.find(item => item.id === line.catalog_item_id)?.sale_price)) || !provider || !method} onClick={() => save.mutate()}>{save.isPending ? "Salvando…" : "Salvar conferência e condições"}</button>
+    <button className="button button-primary button-small" disabled={save.isPending || !lines.length || lines.some(line => !line.reviewed || !line.catalog_item_id || !line.unit_price) || !provider || !method} onClick={() => save.mutate()}>{save.isPending ? "Salvando…" : "Salvar conferência e condições"}</button>
     {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
   </section>;
 }
