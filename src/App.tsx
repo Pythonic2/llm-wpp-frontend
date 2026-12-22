@@ -2016,26 +2016,85 @@ function PublicAppointmentsPage() {
   });
   const saveBirthday = useMutation({ mutationFn: () => managePublicAppointment(booking?.customer_token ?? "", { action: "update_birthday", date_of_birth: birthday || null, birthday_marketing_consent: birthdayConsent }), onSuccess: () => { setFeedback("Preferência salva."); }, onError: (reason: unknown) => setFeedback(errorMessage(reason)) });
   const service = info.data?.services.find(item => item.id === serviceId);
+  const selectedTime = selectedSlot ? new Date(selectedSlot).toLocaleTimeString("pt-BR", { timeZone: info.data?.timezone, hour: "2-digit", minute: "2-digit" }) : "Escolha um horário";
+  const selectedDate = date ? new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: info.data?.timezone }) : "Escolha uma data";
+  const priceLabel = service?.price ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(service.price)) : "Sob consulta";
+  const today = new Date();
+  const minimumDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   if (info.isPending) return <div className="full-loading"><Loading label="Carregando horários…" /></div>;
   if (info.isError || !info.data) return <div className="full-loading"><ErrorNotice error={info.error} retry={() => void info.refetch()} /></div>;
-  return <main className="public-checkout-shell"><section className="public-checkout-card">
-    <span className="eyebrow">AGENDAMENTO · {info.data.business_unit_name}</span><h1>{info.data.company_name}</h1><p>Escolha o serviço e um horário disponível. Sua reserva será confirmada automaticamente.</p>
-    {booking ? <><div className="success-notice"><strong>Agendamento confirmado</strong><p>{booking.service_name} · {new Date(booking.start_at).toLocaleString("pt-BR", { timeZone: info.data.timezone })}</p><p>Guarde este link para solicitar o cancelamento: <a href={`/meu-agendamento/${booking.customer_token}`}>Gerenciar agendamento</a>. O cancelamento será concluído após aprovação da empresa.</p></div>
-      <section className="panel"><h2>Quer informar seu aniversário?</h2><p>É opcional. A empresa só poderá enviar uma felicitação pelo WhatsApp se você marcar a autorização abaixo.</p><label>Data de nascimento<input type="date" value={birthday} onChange={event => setBirthday(event.target.value)} /></label><label className="toggle-label"><input type="checkbox" checked={birthdayConsent} onChange={event => setBirthdayConsent(event.target.checked)} /> Autorizo receber uma mensagem de aniversário pelo WhatsApp</label><button className="button button-primary" disabled={saveBirthday.isPending} onClick={() => saveBirthday.mutate()}>Salvar preferência</button></section>
-    </> : <>
-      <label>Serviço<select value={serviceId} onChange={event => { setServiceId(event.target.value); setSelectedSlot(""); }}><option value="">Selecione</option>{info.data.services.map(item => <option key={item.id} value={item.id}>{item.name}{item.price ? ` · R$ ${item.price}` : ""}</option>)}</select></label>
-      <label>Data<input type="date" value={date} onChange={event => { setDate(event.target.value); setSelectedSlot(""); }} /></label>
-      {slots.isPending && <Loading label="Buscando horários…" />}
-      {slots.data?.slots && <div className="inline-options">{slots.data.slots.map(slot => <button type="button" key={slot.start_at} className={`button ${selectedSlot === slot.start_at ? "button-primary" : "button-secondary"}`} onClick={() => setSelectedSlot(slot.start_at)}>{new Date(slot.start_at).toLocaleTimeString("pt-BR", { timeZone: info.data.timezone, hour: "2-digit", minute: "2-digit" })}</button>)}</div>}
-      {slots.data?.slots?.length === 0 && <p>Não há horários disponíveis nessa data. Escolha outra.</p>}
-      {service && <p>{service.description}</p>}
-      <label>Nome completo<input autoComplete="name" value={name} onChange={event => setName(event.target.value)} /></label>
-      <label>Telefone com DDD<input autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)} /></label>
-      {info.data.require_address && <label>Endereço do atendimento<input autoComplete="street-address" value={address} onChange={event => setAddress(event.target.value)} /></label>}
-      {feedback && <div className="inline-error" role="alert">{feedback}</div>}
-      <button className="button button-primary" disabled={!selectedSlot || !name.trim() || phone.replace(/\D/g, "").length < 10 || (info.data.require_address && !address.trim()) || book.isPending} onClick={() => book.mutate()}>{book.isPending ? "Confirmando…" : "Confirmar agendamento"}</button>
-    </>}
-  </section></main>;
+  return <main className="public-booking-shell">
+    <header className="public-booking-header">
+      <Link className="public-booking-brand" to="/" aria-label="Gest Tech">
+        <img src="/icons/gest-tech.svg" alt="" /><span>Gest <strong>Tech</strong></span>
+      </Link>
+      <span className="public-booking-header-label"><CalendarDays size={15} /> Agendamento online</span>
+    </header>
+    <div className="public-booking-content">
+      <div className="public-booking-heading">
+        <span className="public-booking-eyebrow">AGENDAMENTO · {info.data.business_unit_name}</span>
+        <h1>Agende seu atendimento</h1>
+        <p>Escolha o serviço, a data e o melhor horário para você.</p>
+      </div>
+      {booking ? <div className="public-booking-success-layout">
+        <section className="public-booking-card public-booking-success">
+          <span className="public-booking-success-icon"><Check size={24} /></span>
+          <span className="public-booking-eyebrow">RESERVA CONCLUÍDA</span>
+          <h2>Agendamento confirmado</h2>
+          <p>{booking.service_name} · {new Date(booking.start_at).toLocaleString("pt-BR", { timeZone: info.data.timezone })}</p>
+          <p>Guarde o link abaixo para consultar seu agendamento e solicitar cancelamento.</p>
+          <Link className="button button-primary" to={`/meu-agendamento/${booking.customer_token}`}>Ver meu agendamento <ArrowRight size={16} /></Link>
+        </section>
+        <section className="public-booking-card public-booking-birthday">
+          <div><span className="public-booking-eyebrow">OPCIONAL</span><h2>Quer informar seu aniversário?</h2><p>A empresa só poderá enviar uma felicitação pelo WhatsApp se você autorizar.</p></div>
+          <label>Data de nascimento<input type="date" value={birthday} onChange={event => setBirthday(event.target.value)} /></label>
+          <label className="public-booking-consent"><input type="checkbox" checked={birthdayConsent} onChange={event => setBirthdayConsent(event.target.checked)} /> Autorizo receber uma mensagem de aniversário pelo WhatsApp</label>
+          {feedback && <div className="public-booking-feedback" role="status">{feedback}</div>}
+          <button className="button button-secondary" disabled={saveBirthday.isPending} onClick={() => saveBirthday.mutate()}>{saveBirthday.isPending ? "Salvando…" : "Salvar preferência"}</button>
+        </section>
+      </div> : <>
+        <div className="public-booking-stepper" aria-label="Etapas do agendamento">
+          <div className="public-booking-step is-current"><span>{service ? <Check size={14} /> : "1"}</span><strong>Serviço</strong></div><i />
+          <div className={selectedSlot ? "public-booking-step is-done" : service ? "public-booking-step is-current" : "public-booking-step"}><span>{selectedSlot ? <Check size={14} /> : "2"}</span><strong>Data e horário</strong></div><i />
+          <div className={selectedSlot ? "public-booking-step is-current" : "public-booking-step"}><span>3</span><strong>Seus dados</strong></div>
+        </div>
+        <div className="public-booking-grid">
+          <div className="public-booking-main">
+            <section className="public-booking-card">
+              <div className="public-booking-section-heading"><span><Building2 size={18} /></span><div><h2>Escolha um serviço</h2><p>Selecione o atendimento que deseja agendar.</p></div></div>
+              {info.data.services.length ? <div className="public-booking-services">{info.data.services.map(item => <button type="button" key={item.id} aria-pressed={serviceId === item.id} className={`public-booking-service ${serviceId === item.id ? "is-selected" : ""}`} onClick={() => { setServiceId(item.id); setSelectedSlot(""); }}>
+                <span className="public-booking-service-icon"><Building2 size={18} /></span><span className="public-booking-service-copy"><strong>{item.name}</strong><small>{item.description || "Atendimento realizado pela equipe."}</small></span><span className="public-booking-service-meta">{item.duration_minutes ? <small><Clock3 size={13} /> {item.duration_minutes} min</small> : null}<strong>{item.price ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(item.price)) : "Sob consulta"}</strong></span>
+              </button>)}</div> : <div className="public-booking-empty">Ainda não há serviços disponíveis para agendamento. Fale com a empresa para receber ajuda.</div>}
+            </section>
+            <section className="public-booking-card">
+              <div className="public-booking-section-heading"><span><CalendarDays size={18} /></span><div><h2>Escolha uma data</h2><p>Os horários exibidos respeitam a disponibilidade da empresa.</p></div></div>
+              <label className="public-booking-date-field">Data do atendimento<input type="date" min={minimumDate} value={date} disabled={!serviceId} onChange={event => { setDate(event.target.value); setSelectedSlot(""); }} /></label>
+              <div className="public-booking-times-heading"><Clock3 size={16} /><strong>Horários disponíveis</strong>{date && <small>{selectedDate}</small>}</div>
+              {!serviceId ? <p className="public-booking-hint">Escolha um serviço para consultar horários.</p> : !date ? <p className="public-booking-hint">Selecione uma data para ver os horários.</p> : slots.isPending ? <div className="public-booking-loading"><Loading label="Buscando horários…" /></div> : slots.data?.slots?.length ? <div className="public-booking-slots">{slots.data.slots.map(slot => <button type="button" key={slot.start_at} aria-pressed={selectedSlot === slot.start_at} className={selectedSlot === slot.start_at ? "is-selected" : ""} onClick={() => setSelectedSlot(slot.start_at)}>{new Date(slot.start_at).toLocaleTimeString("pt-BR", { timeZone: info.data.timezone, hour: "2-digit", minute: "2-digit" })}</button>)}</div> : <p className="public-booking-empty">Não há horários disponíveis nessa data. Escolha outra.</p>}
+            </section>
+            <section className="public-booking-card">
+              <div className="public-booking-section-heading"><span><Users size={18} /></span><div><h2>Seus dados</h2><p>Usaremos estas informações para confirmar seu atendimento.</p></div></div>
+              <div className="public-booking-fields"><label>Nome completo<input autoComplete="name" placeholder="Digite seu nome completo" value={name} onChange={event => setName(event.target.value)} /></label><label>Telefone com DDD<input autoComplete="tel" inputMode="tel" placeholder="(00) 00000-0000" value={phone} onChange={event => setPhone(event.target.value)} /></label>{info.data.require_address && <label className="public-booking-address">Endereço do atendimento<input autoComplete="street-address" placeholder="Informe o endereço" value={address} onChange={event => setAddress(event.target.value)} /></label>}</div>
+              <p className="public-booking-privacy"><Shield size={14} /> Seus dados serão usados somente para organizar e confirmar este atendimento.</p>
+              {feedback && <div className="public-booking-feedback" role="alert">{feedback}</div>}
+              <button className="button button-primary public-booking-confirm" disabled={!serviceId || !selectedSlot || !name.trim() || phone.replace(/\D/g, "").length < 10 || (info.data.require_address && !address.trim()) || book.isPending} onClick={() => book.mutate()}>{book.isPending ? "Confirmando…" : "Confirmar agendamento"} <ArrowRight size={16} /></button>
+            </section>
+          </div>
+          <aside className="public-booking-summary">
+            <section className="public-booking-card public-booking-summary-card">
+              <h2><CalendarDays size={17} /> Resumo do agendamento</h2>
+              <div className="public-booking-summary-row"><Building2 size={16} /><span><strong>{service?.name || "Escolha um serviço"}</strong><small>{service?.description || info.data.company_name}</small></span></div>
+              <div className="public-booking-summary-row"><CalendarDays size={16} /><span><strong>{date ? selectedDate : "Escolha uma data"}</strong><small>Data do atendimento</small></span></div>
+              <div className="public-booking-summary-row"><Clock3 size={16} /><span><strong>{selectedSlot ? selectedTime : "Escolha um horário"}</strong><small>Horário local · {info.data.timezone}</small></span></div>
+              <div className="public-booking-summary-row"><span className="public-booking-price-icon">R$</span><span><strong>{priceLabel}</strong><small>Valor do serviço</small></span></div>
+              <div className="public-booking-summary-note">Sua reserva será confirmada automaticamente.</div>
+            </section>
+            <p className="public-booking-secure-note"><Shield size={14} /> Agendamento seguro pela Gest Tech</p>
+          </aside>
+        </div>
+      </>}
+    </div>
+  </main>;
 }
 
 function PublicAppointmentManagementPage() {
