@@ -23,6 +23,7 @@ import {
   ChevronDown,
   CircleHelp,
   Clock3,
+  CalendarDays,
   Download,
   FileText,
   Film,
@@ -52,13 +53,22 @@ import {
   X,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, useParams } from "react-router-dom";
 import { z } from "zod";
 import {
   changeInitialPassword,
   createStaff,
   apiOrigin,
   contactConversations,
+  listContactActivities,
+  getAppointmentSettings,
+  updateAppointmentSettings,
+  listAppointments,
+  changeAppointment,
+  getPublicAppointments,
+  bookPublicAppointment,
+  managePublicAppointment,
+  getPublicAppointmentManagement,
   conversationAction,
   createContact,
   createKnowledgeBase,
@@ -444,7 +454,8 @@ function CompanyPicker() {
 const navItems = [
   { to: "/dashboard", label: "Visão geral", icon: LayoutDashboard },
   { to: "/inbox", label: "Caixa de entrada", icon: MessageCircle },
-  { to: "/contacts", label: "Contatos", icon: Users },
+  { to: "/contacts", label: "Clientes", icon: Users },
+  { to: "/appointments", label: "Agendamentos", icon: CalendarDays, admin: true },
   { to: "/orders", label: "Pedidos", icon: ShoppingCart },
   { to: "/sales", label: "Vendas", icon: ShoppingCart, admin: true },
   { to: "/catalog", label: "Catálogo", icon: FolderTree, admin: true },
@@ -1133,6 +1144,11 @@ function ContactsPage() {
     queryFn: () => contactConversations(companyId, selectedId ?? 0),
     enabled: !!selectedId,
   });
+  const activities = useQuery({
+    queryKey: ["contact-activities", companyId, selectedId],
+    queryFn: () => listContactActivities(companyId, selectedId ?? 0),
+    enabled: !!selectedId,
+  });
   const invalidateContacts = () => queryClient.invalidateQueries({ queryKey: ["contacts", companyId] });
   const create = useMutation({
     mutationFn: () => createContact(companyId, { name: name.trim(), phone: phone.trim(), wa_id: waId.trim() }),
@@ -1147,7 +1163,7 @@ function ContactsPage() {
     onError: (error: unknown) => setFormError(errorMessage(error)),
   });
   const update = useMutation({
-    mutationFn: () => updateContact(companyId, selected?.id ?? 0, { name, phone }),
+    mutationFn: () => updateContact(companyId, selected?.id ?? 0, { name, phone, service_address: selected?.service_address ?? "", date_of_birth: selected?.date_of_birth ?? null }),
     onSuccess: async () => {
       setSelectedId(null);
       setFormError("");
@@ -1189,13 +1205,13 @@ function ContactsPage() {
     setFormError("");
   };
   return <div className="page-stack">
-    <PageTitle eyebrow="RELACIONAMENTO" title="Contatos" description="Conheça e acompanhe as pessoas que conversam com sua empresa pelo WhatsApp." action={<button className="button button-primary" onClick={() => { setCreateOpen(true); setSelectedId(null); setName(""); setPhone(""); setWaId(""); setFormError(""); }}><Plus size={16} /> Novo contato</button>} />
+    <PageTitle eyebrow="RELACIONAMENTO" title="Clientes" description="Acompanhe contatos, agendamentos e compras, incluindo checkouts ainda não finalizados." action={<button className="button button-primary" onClick={() => { setCreateOpen(true); setSelectedId(null); setName(""); setPhone(""); setWaId(""); setFormError(""); }}><Plus size={16} /> Novo contato</button>} />
     <section className="panel table-panel">
-      <div className="table-toolbar"><div><strong>Todos os contatos</strong><small>{query.data?.count ?? 0} registros{query.isFetching && !query.isPending ? " · Atualizando…" : ""}</small></div><label className="search-field"><Search size={16} /><input aria-label="Buscar contatos" placeholder="Buscar nome, telefone ou WhatsApp ID…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />{search && <button aria-label="Limpar busca" onClick={() => { setSearch(""); setPage(1); }}><X size={14} /></button>}</label></div>
+      <div className="table-toolbar"><div><strong>Todos os clientes</strong><small>{query.data?.count ?? 0} registros{query.isFetching && !query.isPending ? " · Atualizando…" : ""}</small></div><label className="search-field"><Search size={16} /><input aria-label="Buscar contatos" placeholder="Buscar nome, telefone ou WhatsApp ID…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />{search && <button aria-label="Limpar busca" onClick={() => { setSearch(""); setPage(1); }}><X size={14} /></button>}</label></div>
       {query.isPending ? <Loading /> : query.isError ? <ErrorNotice error={query.error} retry={() => void query.refetch()} /> : query.data.results.length ? <>
         <div className="table-scroll"><table><thead><tr><th>CONTATO</th><th>TELEFONE</th><th>WHATSAPP ID</th><th>ATUALIZADO</th><th /></tr></thead><tbody>{query.data.results.map((contact) => <tr key={contact.id}><td><button className="table-person" onClick={() => openContact(contact)}><span className="contact-avatar">{(contact.name || contact.wa_id).slice(0, 1).toUpperCase()}</span><strong>{contact.name || "Sem nome"}</strong></button></td><td>{formatPhone(contact.phone || contact.wa_id)}</td><td className="subtle-cell">{contact.wa_id}</td><td>{formatDate(contact.updated_at)}</td><td className="contact-row-actions"><button className="icon-button" aria-label={`Ver ${contact.name || contact.wa_id}`} onClick={() => openContact(contact)}><ArrowRight size={16} /></button><button className="icon-button danger-icon" aria-label={`Excluir ${contact.name || contact.wa_id}`} disabled={remove.isPending} onClick={() => { void confirm({ title: "Excluir contato?", description: `O contato ${contact.name || contact.wa_id} será removido. Registros vinculados podem impedir a exclusão.`, actionLabel: "Excluir contato", eyebrow: "CONTATOS" }).then(approved => { if (approved) remove.mutate(contact.id); }); }}><X size={15} /></button></td></tr>)}</tbody></table></div>
         <Pagination page={page} count={query.data.count} onPage={setPage} />
-      </> : <Empty icon={Users} title="Nenhum contato encontrado" text={search ? "Tente buscar por outro nome ou telefone." : "Os contatos aparecerão aqui após a primeira mensagem pelo WhatsApp."} />}</section>
+      </> : <Empty icon={Users} title="Nenhum contato encontrado" text={search ? "Tente buscar por outro nome ou telefone." : "Os clientes aparecerão após uma conversa, reserva ou checkout com telefone cadastrado."} />}</section>
     {formError && !selected && !createOpen && <div className="inline-error" role="alert">{formError}<button onClick={() => setFormError("")} aria-label="Fechar"><X size={14} /></button></div>}
     {(selected || createOpen) && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setSelectedId(null); setCreateOpen(false); } }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title"><div className="modal-heading"><div><span className="eyebrow">{createOpen ? "NOVO CONTATO" : "PERFIL DO CONTATO"}</span><h2 id="contact-modal-title">{createOpen ? "Cadastrar contato" : selected?.name || selected?.phone || selected?.wa_id || "Contato"}</h2></div><button className="icon-button" aria-label="Fechar" onClick={() => { setSelectedId(null); setCreateOpen(false); }}><X size={18} /></button></div>
       {formError && <div className="inline-error" role="alert">{formError}</div>}
@@ -1203,12 +1219,17 @@ function ContactsPage() {
       {detail.isPending && !createOpen ? <Loading /> : detail.isError && !createOpen ? null : <form className="stack-form" onSubmit={(event) => { event.preventDefault(); if (createOpen) create.mutate(); else update.mutate(); }}>
         <label>Nome<input value={name} maxLength={160} onChange={(event) => setName(event.target.value)} /></label>
         <label>Telefone<input value={phone} maxLength={32} onChange={(event) => setPhone(event.target.value)} /></label>
+        {!createOpen && <>
+          <label>Endereço de atendimento<input value={selected?.service_address ?? ""} maxLength={1000} onChange={(event) => { const value = event.target.value; queryClient.setQueryData(["contact", companyId, selectedId], (current: Contact | undefined) => current ? { ...current, service_address: value } : current); }} /></label>
+          <label>Data de nascimento<input type="date" value={selected?.date_of_birth ?? ""} onChange={(event) => { const value = event.target.value; queryClient.setQueryData(["contact", companyId, selectedId], (current: Contact | undefined) => current ? { ...current, date_of_birth: value || null } : current); }} /></label>
+        </>}
         {createOpen && <label>WhatsApp ID<input required value={waId} maxLength={64} onChange={(event) => setWaId(event.target.value)} /></label>}
         {!createOpen && selected && <label>WhatsApp ID<input value={selected.wa_id} readOnly /></label>}
         <div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => { setSelectedId(null); setCreateOpen(false); }}>Cancelar</button><button className="button button-primary" disabled={create.isPending || update.isPending || (!createOpen && !selected)}>{createOpen ? "Criar contato" : update.isPending ? "Salvando…" : "Salvar alterações"}</button></div>
       </form>}
       {!createOpen && selected && roleCanManage(company?.role) && <div className="contact-consent"><strong>Retorno automático pelo WhatsApp</strong><p>Registre autorização explícita do cliente para que a IA possa retomar uma conversa morna. O cliente pode retirar essa autorização a qualquer momento.</p><label>Onde o cliente autorizou?<input aria-label="Origem da autorização de retorno" maxLength={160} value={consentSource} onChange={(event) => setConsentSource(event.target.value)} placeholder="Ex.: formulário de cadastro de 16/11" /></label><div className="contact-consent-actions"><button type="button" className="button button-primary button-small" disabled={consentMutation.isPending || consentSource.trim().length < 5} onClick={() => consentMutation.mutate(true)}>{selected.follow_up_consent_at ? "Atualizar autorização" : "Autorizar retorno"}</button>{selected.follow_up_consent_at && <button type="button" className="button button-secondary button-small" disabled={consentMutation.isPending} onClick={() => consentMutation.mutate(false)}>Revogar autorização</button>}</div><small>{selected.follow_up_consent_at ? `Autorizado em ${formatDate(selected.follow_up_consent_at)}` : "Sem autorização registrada"}</small>{consentFeedback && <small role="status">{consentFeedback}</small>}</div>}
       {!createOpen && selected && <div className="contact-conversations"><strong>Conversas deste contato</strong>{conversations.isPending ? <Loading /> : conversations.isError ? <ErrorNotice error={conversations.error} retry={() => void conversations.refetch()} /> : conversations.data?.length ? conversations.data.map((item) => <Link key={item.id} to={`/inbox?conversation=${item.id}`} className="contact-conversation-row"><span>Conversa #{item.id}</span><Badge tone={item.status === "closed" ? "neutral" : "brand"}>{statusLabel[item.status]}</Badge><ArrowRight size={14} /></Link>) : <small>Este contato ainda não tem conversas.</small>}</div>}
+      {!createOpen && selected && <div className="contact-conversations"><strong>Histórico de compras e agendamentos</strong>{activities.isPending ? <Loading /> : activities.isError ? <ErrorNotice error={activities.error} retry={() => void activities.refetch()} /> : activities.data?.length ? activities.data.map((item) => <div key={`${item.kind}-${item.id}`} className="contact-conversation-row"><span><strong>{item.item || "Atividade"}</strong><small>{formatDate(item.date)}{item.amount ? ` · R$ ${item.amount}` : ""}</small></span><Badge tone={item.payment_status === "confirmed" ? "brand" : "neutral"}>{item.kind === "appointment" ? item.status === "cancellation_requested" ? "Cancelamento solicitado" : item.status === "confirmed" ? "Agendamento confirmado" : item.status === "completed" ? "Atendimento concluído" : item.status === "cancelled" ? "Cancelado" : item.status : item.status === "not_finalized" || item.payment_status === "not_finalized" || item.status === "awaiting_approval" ? "Compra não finalizada" : item.payment_status === "pending" ? "Pagamento pendente" : item.payment_status === "confirmed" ? "Pagamento confirmado" : item.status}</Badge></div>) : <small>Nenhuma compra ou reserva registrada.</small>}</div>}
     </section></div>}
   </div>;
 }
@@ -1359,6 +1380,7 @@ function MediaLibraryPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [formError, setFormError] = useState("");
   const filters: Record<string, string | number> = { page };
+  filters.exclude_catalog_items = 1;
   if (search.trim()) filters.q = search.trim();
   if (category !== "") filters.category = category;
   if (fileType) filters.file_type = fileType;
@@ -1434,7 +1456,7 @@ function MediaLibraryPage() {
     setForm((current) => ({ ...current, [field]: value }));
 
   return <div className="page-stack media-library-page">
-    <PageTitle eyebrow="CONTEÚDO PARA O WHATSAPP" title="Mídias da IA" description="Cadastre fotos, vídeos, catálogos e tutoriais para a IA encontrar e enviar no momento certo." action={<button className="button button-primary" onClick={openCreate}><Plus size={16} /> Nova mídia</button>} />
+    <PageTitle eyebrow="CONTEÚDO PARA O WHATSAPP" title="Mídias da IA" description="Cadastre mídias gerais para a IA encontrar e enviar. Fotos vinculadas a produtos ficam no catálogo e podem ser enviadas quando o cliente pedir aquele produto." action={<button className="button button-primary" onClick={openCreate}><Plus size={16} /> Nova mídia</button>} />
     <WorkspaceScopeWarning />
     {formError && !formOpen && <div className="inline-error" role="alert">{formError}<button onClick={() => setFormError("")} aria-label="Fechar"><X size={14} /></button></div>}
     <div className="media-layout">
@@ -1838,6 +1860,7 @@ function ProtectedApp({ session, requestInstall }: { session: Session; requestIn
     <Route path="/dashboard" element={<DashboardPage requestInstall={requestInstall} />} />
     <Route path="/inbox" element={<InboxPage />} />
     <Route path="/contacts" element={<ContactsPage />} />
+    <Route path="/appointments" element={roleCanManage(company.role) ? <AppointmentSettingsPage /> : <AccessDenied />} />
     <Route path="/orders" element={<OrdersPage />} />
     <Route path="/sales" element={roleCanManage(company.role) ? <SalesPage companyId={company.id} /> : <AccessDenied />} />
     <Route path="/catalog" element={roleCanManage(company.role) ? <CatalogPage companyId={company.id} /> : <AccessDenied />} />
@@ -1855,6 +1878,177 @@ function ProtectedApp({ session, requestInstall }: { session: Session; requestIn
   </Routes></AppShell></ConfirmProvider></AppContext.Provider>;
 }
 
+function AppointmentSettingsPage() {
+  const { company } = useApp();
+  const companyId = company?.id ?? "";
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery({ queryKey: ["appointment-settings", companyId], queryFn: () => getAppointmentSettings(companyId), enabled: !!companyId });
+  const appointmentsQuery = useQuery({ queryKey: ["appointments", companyId], queryFn: () => listAppointments(companyId), enabled: !!companyId });
+  const [settings, setSettings] = useState<import("./api").AppointmentSettings | null>(null);
+  const [blockedDateDraft, setBlockedDateDraft] = useState("");
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => { if (settingsQuery.data) setSettings(settingsQuery.data); }, [settingsQuery.data]);
+  const save = useMutation({
+    mutationFn: () => updateAppointmentSettings(companyId, settings ?? {}),
+    onSuccess: async (value) => { setSettings(value); setFeedback("Alterações salvas."); await queryClient.invalidateQueries({ queryKey: ["appointment-settings", companyId] }); },
+    onError: (reason: unknown) => setFeedback(errorMessage(reason)),
+  });
+  const action = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => changeAppointment(companyId, id, name),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["appointments", companyId] }),
+    onError: (reason: unknown) => setFeedback(errorMessage(reason)),
+  });
+  const set = <K extends keyof import("./api").AppointmentSettings>(key: K, value: import("./api").AppointmentSettings[K]) => {
+    setFeedback("");
+    setSettings(current => current ? { ...current, [key]: value } : current);
+  };
+  if (settingsQuery.isPending || !settings) return <div className="page-stack"><Loading /></div>;
+  const dayNames = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+  const dayFullNames = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"];
+  const capacityOptions = [...Array.from({ length: 5 }, (_, i) => i + 1), ...Array.from({ length: 19 }, (_, i) => (i + 2) * 5)];
+  const durations = [15, 30, 45, 60, 90, 120, 180, 240];
+  const intervals = [15, 30, 45, 60, 90, 120];
+  const noticeOptions = [0, 30, 60, 120, 240, 480, 1440, 2880];
+  const windowOptions = [7, 14, 30, 60, 90, 120, 180, 365];
+  const publicUrl = `${window.location.origin}/agendar/${settings.public_token}`;
+  const dirty = JSON.stringify(settings) !== JSON.stringify(settingsQuery.data);
+  const recent = [...(appointmentsQuery.data ?? [])].slice(-8).reverse();
+  const formatBlockedDate = (value: string) => {
+    const date = new Date(`${value}T12:00:00`);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "");
+  };
+  const addBlockedDate = () => {
+    if (!blockedDateDraft || settings.blocked_dates.includes(blockedDateDraft)) return;
+    set("blocked_dates", [...settings.blocked_dates, blockedDateDraft].sort());
+    setBlockedDateDraft("");
+  };
+  const copyPublicUrl = async () => {
+    try { await navigator.clipboard.writeText(publicUrl); setFeedback("Link copiado."); }
+    catch { setFeedback("Selecione e copie o link manualmente."); }
+  };
+  const optionWithCurrent = (values: number[], current: number) => values.includes(current) ? values : [...values, current].sort((a, b) => a - b);
+  const statusText = (status: string) => ({ confirmed: "Confirmado", cancellation_requested: "Cancelamento solicitado", cancelled: "Cancelado", completed: "Concluído", no_show: "Não compareceu" }[status] ?? status);
+  return <div className="page-stack appointment-page">
+    <header className="appointment-page-heading">
+      <div className="appointment-breadcrumb"><span>Gest Tech</span><span>/</span><strong>Agendamentos</strong></div>
+      <h1>Agendamentos</h1>
+      <p>Configure sua disponibilidade e acompanhe as reservas dos clientes.</p>
+    </header>
+
+    <section className="appointment-public-card">
+      <span className="appointment-icon"><CalendarDays size={19} /></span>
+      <div className="appointment-public-copy"><strong>Agendamento público</strong><small>Permita que seus clientes façam reservas online, conforme suas regras de disponibilidade.</small></div>
+      <span className={`appointment-state-pill ${settings.is_enabled ? "is-active" : ""}`}>{settings.is_enabled ? "Ativo" : "Pausado"}</span>
+      <button type="button" role="switch" aria-checked={settings.is_enabled} aria-label="Ativar agendamento público" className={`appointment-switch ${settings.is_enabled ? "is-on" : ""}`} onClick={() => set("is_enabled", !settings.is_enabled)}><span /></button>
+    </section>
+
+    <div className="appointment-config-grid">
+      <section className="appointment-card">
+        <div className="appointment-card-heading"><span className="appointment-icon"><Clock3 size={18} /></span><div><h2>Horário de atendimento</h2><p>Defina o período de atendimento e a duração de cada reserva.</p></div></div>
+        <div className="appointment-field-grid">
+          <label>Abre às<input type="time" value={settings.opens_at.slice(0, 5)} onChange={event => set("opens_at", event.target.value)} /></label>
+          <label>Fecha às<input type="time" value={settings.closes_at.slice(0, 5)} onChange={event => set("closes_at", event.target.value)} /></label>
+          <label>Duração padrão<select value={settings.default_duration_minutes} onChange={event => set("default_duration_minutes", Number(event.target.value))}>{optionWithCurrent(durations, settings.default_duration_minutes).map(value => <option key={value} value={value}>{value} min</option>)}</select></label>
+          <label>Intervalo entre horários<select value={settings.slot_interval_minutes} onChange={event => set("slot_interval_minutes", Number(event.target.value))}>{optionWithCurrent(intervals, settings.slot_interval_minutes).map(value => <option key={value} value={value}>{value} min</option>)}</select></label>
+        </div>
+      </section>
+
+      <section className="appointment-card">
+        <div className="appointment-card-heading"><span className="appointment-icon"><CalendarDays size={18} /></span><div><h2>Regras de reserva</h2><p>Configure como as reservas podem ser feitas pelos clientes.</p></div></div>
+        <div className="appointment-rule-list">
+          <label>Atendimentos simultâneos<select value={settings.max_simultaneous} onChange={event => set("max_simultaneous", Number(event.target.value))}>{optionWithCurrent(capacityOptions, settings.max_simultaneous).map(value => <option key={value} value={value}>{value} {value === 1 ? "atendimento" : "atendimentos"}</option>)}</select></label>
+          <label>Antecedência mínima<select value={settings.minimum_notice_minutes} onChange={event => set("minimum_notice_minutes", Number(event.target.value))}>{optionWithCurrent(noticeOptions, settings.minimum_notice_minutes).map(value => <option key={value} value={value}>{value === 0 ? "Sem limite" : value < 60 ? `${value} minutos` : `${value / 60} ${value === 60 ? "hora" : "horas"}`}</option>)}</select></label>
+          <label>Reservas disponíveis até<select value={settings.booking_window_days} onChange={event => set("booking_window_days", Number(event.target.value))}>{optionWithCurrent(windowOptions, settings.booking_window_days).map(value => <option key={value} value={value}>{value} dias</option>)}</select></label>
+          <label className="appointment-check-row"><input type="checkbox" checked={settings.require_address} onChange={event => set("require_address", event.target.checked)} /><span>Solicitar endereço do cliente</span></label>
+        </div>
+        <label className="appointment-buffer-field">Intervalo de preparação entre reservas<input type="number" min={0} max={1440} value={settings.buffer_minutes} onChange={event => set("buffer_minutes", Number(event.target.value))} /><small>Minutos reservados antes e depois de cada atendimento.</small></label>
+      </section>
+    </div>
+
+    <section className="appointment-card appointment-days-card">
+      <div className="appointment-card-heading"><span className="appointment-icon"><CalendarDays size={18} /></span><div><h2>Dias de funcionamento</h2><p>Escolha em quais dias da semana você recebe agendamentos.</p></div></div>
+      <div className="appointment-day-grid">{dayNames.map((day, index) => {
+        const isOpen = !settings.closed_weekdays.includes(index);
+        return <button key={day} type="button" className={`appointment-day ${isOpen ? "day-open" : "day-closed"}`} aria-pressed={isOpen} aria-label={`${dayFullNames[index]} ${isOpen ? "aberto" : "fechado"}`} onClick={() => set("closed_weekdays", isOpen ? [...settings.closed_weekdays, index].sort() : settings.closed_weekdays.filter(value => value !== index))}>
+          <span><strong>{day}</strong><small>{isOpen ? `${settings.opens_at.slice(0, 5)} – ${settings.closes_at.slice(0, 5)}` : "Fechado"}</small></span><i className="appointment-switch-mini"><b /></i>
+        </button>;
+      })}</div>
+    </section>
+
+    <section className="appointment-card appointment-blocked-card">
+      <div className="appointment-card-heading"><span className="appointment-icon appointment-icon-muted"><CalendarDays size={18} /></span><div><h2>Datas bloqueadas</h2><p>Adicione feriados, recessos ou dias em que você não receberá agendamentos.</p></div></div>
+      <div className="appointment-blocked-content">
+        <div className="appointment-date-chips">{settings.blocked_dates.map(date => <span className="appointment-date-chip" key={date}>{formatBlockedDate(date)}<button type="button" aria-label={`Remover ${date}`} onClick={() => set("blocked_dates", settings.blocked_dates.filter(value => value !== date))}>×</button></span>)}{!settings.blocked_dates.length && <small>Nenhuma data bloqueada.</small>}</div>
+        <div className="appointment-add-date"><input type="date" value={blockedDateDraft} onChange={event => setBlockedDateDraft(event.target.value)} aria-label="Escolher data para bloquear" /><button type="button" className="button button-secondary button-small" disabled={!blockedDateDraft || settings.blocked_dates.includes(blockedDateDraft)} onClick={addBlockedDate}><Plus size={14} /> Adicionar data</button></div>
+      </div>
+    </section>
+
+    <section className="appointment-card appointment-reservations-card">
+      <div className="appointment-card-heading"><span className="appointment-icon"><CalendarDays size={18} /></span><div><h2>Reservas recentes</h2><p>As últimas reservas feitas pelos seus clientes.</p></div></div>
+      {appointmentsQuery.isPending ? <Loading /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} retry={() => void appointmentsQuery.refetch()} /> : recent.length ? <div className="appointment-reservations-table-wrap"><table className="appointment-reservations-table"><thead><tr><th>Cliente</th><th>Serviço</th><th>Data e horário</th><th>Status</th><th /></tr></thead><tbody>{recent.map(item => <tr key={item.id}><td><strong>{item.customer_name}</strong><small>{item.customer_phone}</small></td><td>{item.service_name}</td><td>{new Date(item.start_at).toLocaleString("pt-BR")}</td><td><span className={`appointment-reservation-status ${item.status === "confirmed" ? "status-confirmed" : item.status === "cancellation_requested" ? "status-pending" : ""}`}>{statusText(item.status)}</span></td><td>{item.status === "cancellation_requested" && <button className="button button-secondary button-small" disabled={action.isPending} onClick={() => action.mutate({ id: item.id, name: "approve-cancellation" })}>Aprovar cancelamento</button>}{item.status === "confirmed" && <button className="button button-secondary button-small" disabled={action.isPending} onClick={() => action.mutate({ id: item.id, name: "complete" })}>Concluir</button>}</td></tr>)}</tbody></table></div> : <div className="appointment-empty"><span className="appointment-icon"><CalendarDays size={20} /></span><strong>Nenhuma reserva por enquanto</strong><small>Assim que um cliente agendar, a reserva aparecerá aqui.</small></div>}
+    </section>
+
+    <footer className="appointment-save-bar">
+      <div className="appointment-public-link"><span className="appointment-link-icon">↗</span><strong>Link público</strong><input readOnly value={publicUrl} aria-label="Link público de agendamento" /><button type="button" aria-label="Copiar link público" title="Copiar link" onClick={() => void copyPublicUrl()}>⧉</button><a href={publicUrl} target="_blank" rel="noreferrer">Abrir</a></div>
+      <div className="appointment-save-actions">{feedback && <small className={feedback.includes("salvas") || feedback.includes("copiado") ? "save-feedback-ok" : "save-feedback-error"} role="status">{feedback}</small>}<button className="button button-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Check size={15} /> {save.isPending ? "Salvando…" : "Salvar alterações"}</button></div>
+    </footer>
+  </div>;
+}
+
+function PublicAppointmentsPage() {
+  const { token = "" } = useParams();
+  const [serviceId, setServiceId] = useState("");
+  const [date, setDate] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [booking, setBooking] = useState<Awaited<ReturnType<typeof bookPublicAppointment>> | null>(null);
+  const [birthday, setBirthday] = useState("");
+  const [birthdayConsent, setBirthdayConsent] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const info = useQuery({ queryKey: ["public-appointments", token], queryFn: () => getPublicAppointments(token), enabled: !!token });
+  const slots = useQuery({ queryKey: ["public-appointment-slots", token, serviceId, date], queryFn: () => getPublicAppointments(token, { service_id: serviceId, date }), enabled: !!token && !!serviceId && !!date });
+  const [selectedSlot, setSelectedSlot] = useState("");
+  const book = useMutation({
+    mutationFn: () => bookPublicAppointment(token, { request_key: crypto.randomUUID(), service_id: serviceId, start_at: selectedSlot, name: name.trim(), phone: phone.replace(/[^0-9+]/g, ""), address: address.trim() }),
+    onSuccess: value => { setBooking(value); setFeedback(""); },
+    onError: (reason: unknown) => setFeedback(errorMessage(reason)),
+  });
+  const saveBirthday = useMutation({ mutationFn: () => managePublicAppointment(booking?.customer_token ?? "", { action: "update_birthday", date_of_birth: birthday || null, birthday_marketing_consent: birthdayConsent }), onSuccess: () => { setFeedback("Preferência salva."); }, onError: (reason: unknown) => setFeedback(errorMessage(reason)) });
+  const service = info.data?.services.find(item => item.id === serviceId);
+  if (info.isPending) return <div className="full-loading"><Loading label="Carregando horários…" /></div>;
+  if (info.isError || !info.data) return <div className="full-loading"><ErrorNotice error={info.error} retry={() => void info.refetch()} /></div>;
+  return <main className="public-checkout-shell"><section className="public-checkout-card">
+    <span className="eyebrow">AGENDAMENTO · {info.data.business_unit_name}</span><h1>{info.data.company_name}</h1><p>Escolha o serviço e um horário disponível. Sua reserva será confirmada automaticamente.</p>
+    {booking ? <><div className="success-notice"><strong>Agendamento confirmado</strong><p>{booking.service_name} · {new Date(booking.start_at).toLocaleString("pt-BR", { timeZone: info.data.timezone })}</p><p>Guarde este link para solicitar o cancelamento: <a href={`/meu-agendamento/${booking.customer_token}`}>Gerenciar agendamento</a>. O cancelamento será concluído após aprovação da empresa.</p></div>
+      <section className="panel"><h2>Quer informar seu aniversário?</h2><p>É opcional. A empresa só poderá enviar uma felicitação pelo WhatsApp se você marcar a autorização abaixo.</p><label>Data de nascimento<input type="date" value={birthday} onChange={event => setBirthday(event.target.value)} /></label><label className="toggle-label"><input type="checkbox" checked={birthdayConsent} onChange={event => setBirthdayConsent(event.target.checked)} /> Autorizo receber uma mensagem de aniversário pelo WhatsApp</label><button className="button button-primary" disabled={saveBirthday.isPending} onClick={() => saveBirthday.mutate()}>Salvar preferência</button></section>
+    </> : <>
+      <label>Serviço<select value={serviceId} onChange={event => { setServiceId(event.target.value); setSelectedSlot(""); }}><option value="">Selecione</option>{info.data.services.map(item => <option key={item.id} value={item.id}>{item.name}{item.price ? ` · R$ ${item.price}` : ""}</option>)}</select></label>
+      <label>Data<input type="date" value={date} onChange={event => { setDate(event.target.value); setSelectedSlot(""); }} /></label>
+      {slots.isPending && <Loading label="Buscando horários…" />}
+      {slots.data?.slots && <div className="inline-options">{slots.data.slots.map(slot => <button type="button" key={slot.start_at} className={`button ${selectedSlot === slot.start_at ? "button-primary" : "button-secondary"}`} onClick={() => setSelectedSlot(slot.start_at)}>{new Date(slot.start_at).toLocaleTimeString("pt-BR", { timeZone: info.data.timezone, hour: "2-digit", minute: "2-digit" })}</button>)}</div>}
+      {slots.data?.slots?.length === 0 && <p>Não há horários disponíveis nessa data. Escolha outra.</p>}
+      {service && <p>{service.description}</p>}
+      <label>Nome completo<input autoComplete="name" value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>Telefone com DDD<input autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)} /></label>
+      {info.data.require_address && <label>Endereço do atendimento<input autoComplete="street-address" value={address} onChange={event => setAddress(event.target.value)} /></label>}
+      {feedback && <div className="inline-error" role="alert">{feedback}</div>}
+      <button className="button button-primary" disabled={!selectedSlot || !name.trim() || phone.replace(/\D/g, "").length < 10 || (info.data.require_address && !address.trim()) || book.isPending} onClick={() => book.mutate()}>{book.isPending ? "Confirmando…" : "Confirmar agendamento"}</button>
+    </>}
+  </section></main>;
+}
+
+function PublicAppointmentManagementPage() {
+  const { customerToken = "" } = useParams();
+  const queryClient = useQueryClient();
+  const appointment = useQuery({ queryKey: ["public-appointment-management", customerToken], queryFn: () => getPublicAppointmentManagement(customerToken), enabled: !!customerToken });
+  const cancel = useMutation({ mutationFn: () => managePublicAppointment(customerToken, { action: "request_cancellation" }), onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["public-appointment-management", customerToken] }) });
+  if (appointment.isPending) return <div className="full-loading"><Loading label="Carregando agendamento…" /></div>;
+  if (appointment.isError || !appointment.data) return <div className="full-loading"><ErrorNotice error={appointment.error} retry={() => void appointment.refetch()} /></div>;
+  const item = appointment.data;
+  return <main className="public-checkout-shell"><section className="public-checkout-card"><span className="eyebrow">MEU AGENDAMENTO</span><h1>{item.service_name}</h1><p>{item.business_unit_name} · {new Date(item.start_at).toLocaleString("pt-BR", { timeZone: item.timezone })}</p><Badge tone={item.status === "confirmed" ? "brand" : "neutral"}>{item.status === "cancellation_requested" ? "Cancelamento aguardando aprovação" : item.status === "confirmed" ? "Confirmado" : item.status}</Badge>{item.status === "confirmed" && <><p>Para cancelar, envie uma solicitação. A empresa precisa aprovar antes de liberar este horário.</p><button className="button button-secondary" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? "Enviando solicitação…" : "Solicitar cancelamento"}</button></>}{cancel.isError && <div className="inline-error" role="alert">{errorMessage(cancel.error)}</div>}</section></main>;
+}
+
 function AccessDenied() {
   return <div className="panel access-denied"><span className="empty-icon"><Shield size={21} /></span><h2>Área restrita</h2><p>Seu papel não tem permissão para acessar esta página. Fale com um administrador da empresa.</p><Link className="button button-secondary" to="/dashboard">Voltar ao painel</Link></div>;
 }
@@ -1868,7 +2062,7 @@ export default function App() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const cachedSession = queryClient.getQueryData<Session>(queryKeys.session);
-  const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname) || ["/order/", "/loja/", "/compra/"].some(prefix => location.pathname.startsWith(prefix));
+  const publicPage = ["/", "/signup", "/checkout/status", "/verify-email", "/invite/accept"].includes(location.pathname) || ["/order/", "/loja/", "/compra/", "/agendar/", "/meu-agendamento/"].some(prefix => location.pathname.startsWith(prefix));
   const shouldCheckSession = !publicPage && (location.pathname !== "/login" || !!cachedSession);
   const installPrompt = useRef<InstallPromptEvent | null>(null);
 
@@ -1914,7 +2108,7 @@ export default function App() {
     enabled: shouldCheckSession,
     staleTime: 5 * 60 * 1000,
   });
-  if (publicPage) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/signup" element={<SignupPage />} /><Route path="/checkout/status" element={<CheckoutStatusPage />} /><Route path="/order/:token" element={<PublicOrder />} /><Route path="/loja/:token" element={<PublicCatalog />} /><Route path="/compra/:token" element={<PublicPurchase />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/invite/accept" element={<TeamInviteAcceptPage />} /></Routes>;
+  if (publicPage) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/signup" element={<SignupPage />} /><Route path="/checkout/status" element={<CheckoutStatusPage />} /><Route path="/order/:token" element={<PublicOrder />} /><Route path="/loja/:token" element={<PublicCatalog />} /><Route path="/compra/:token" element={<PublicPurchase />} /><Route path="/agendar/:token" element={<PublicAppointmentsPage />} /><Route path="/meu-agendamento/:customerToken" element={<PublicAppointmentManagementPage />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/invite/accept" element={<TeamInviteAcceptPage />} /></Routes>;
   if (location.pathname === "/login" && !sessionQuery.data) return <LoginPage />;
   if (sessionQuery.isPending) return <div className="full-loading"><Loading label="Preparando seu espaço…" /></div>;
   if (sessionQuery.isError && !isSessionExpiredError(sessionQuery.error)) {

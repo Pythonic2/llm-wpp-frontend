@@ -361,6 +361,21 @@ export async function deleteContact(companyId: string, contactId: number): Promi
   await http.delete(companyPath(companyId, `contacts/${contactId}/`));
 }
 
+export interface ContactActivity {
+  kind: "appointment" | "checkout" | "purchase" | "order";
+  id: string;
+  item: string;
+  status: string;
+  payment_status: string;
+  amount?: string | null;
+  date: string;
+}
+
+export async function listContactActivities(companyId: string, contactId: number): Promise<ContactActivity[]> {
+  const { data } = await http.get<ContactActivity[]>(companyPath(companyId, `contacts/${contactId}/activities/`));
+  return data;
+}
+
 export async function contactConversations(companyId: string, contactId: number) {
   const { data } = await http.get<Conversation[]>(
     companyPath(companyId, `contacts/${contactId}/conversations/`),
@@ -777,4 +792,87 @@ export async function updateMember(companyId: string, memberId: number, role: st
 
 export async function removeMember(companyId: string, memberId: number): Promise<void> {
   await http.delete(companyPath(companyId, `members/${memberId}/`));
+}
+
+export interface AppointmentSettings {
+  business_unit_id: string;
+  public_token: string;
+  is_enabled: boolean;
+  timezone_name: string;
+  opens_at: string;
+  closes_at: string;
+  slot_interval_minutes: number;
+  default_duration_minutes: number;
+  buffer_minutes: number;
+  max_simultaneous: number;
+  closed_weekdays: number[];
+  blocked_dates: string[];
+  require_address: boolean;
+  booking_window_days: number;
+  minimum_notice_minutes: number;
+}
+
+export interface AppointmentRecord {
+  id: string;
+  contact_id: number;
+  customer_name: string;
+  customer_phone: string;
+  service_name: string;
+  business_unit_id: string;
+  start_at: string;
+  end_at: string;
+  customer_address: string;
+  status: string;
+  payment_status: string;
+  cancellation_requested_at: string | null;
+  created_at: string;
+}
+
+export interface PublicAppointmentData {
+  company_name: string;
+  business_unit_name: string;
+  timezone: string;
+  require_address: boolean;
+  services: { id: string; name: string; description: string; duration_minutes: number | null; price: string | null }[];
+  slots?: { start_at: string; end_at: string }[];
+}
+
+export async function getAppointmentSettings(companyId: string): Promise<AppointmentSettings> {
+  const { data } = await http.get<AppointmentSettings>(companyPath(companyId, "appointment-settings/"));
+  return data;
+}
+
+export async function updateAppointmentSettings(companyId: string, values: Partial<AppointmentSettings>): Promise<AppointmentSettings> {
+  const { data } = await http.patch<AppointmentSettings>(companyPath(companyId, "appointment-settings/"), values);
+  return data;
+}
+
+export async function listAppointments(companyId: string): Promise<AppointmentRecord[]> {
+  const { data } = await http.get<AppointmentRecord[]>(companyPath(companyId, "appointments/"));
+  return data;
+}
+
+export async function changeAppointment(companyId: string, appointmentId: string, action: string) {
+  const { data } = await http.post(companyPath(companyId, `appointments/${appointmentId}/${action}/`));
+  return data as { id: string; status: string };
+}
+
+export async function getPublicAppointments(token: string, params: Record<string, string> = {}): Promise<PublicAppointmentData> {
+  const { data } = await http.get<PublicAppointmentData>(`/public/appointments/${token}/`, { params });
+  return data;
+}
+
+export async function bookPublicAppointment(token: string, values: { request_key: string; service_id: string; start_at: string; name: string; phone: string; address?: string }) {
+  const { data } = await http.post(`/public/appointments/${token}/`, values);
+  return data as { id: string; service_name: string; start_at: string; end_at: string; status: string; customer_token: string; created: boolean };
+}
+
+export async function managePublicAppointment(customerToken: string, values: Record<string, unknown>) {
+  const { data } = await http.post(`/public/appointment-management/${customerToken}/`, values);
+  return data as { saved?: boolean; status?: string; detail?: string };
+}
+
+export async function getPublicAppointmentManagement(customerToken: string) {
+  const { data } = await http.get(`/public/appointment-management/${customerToken}/`);
+  return data as { service_name: string; business_unit_name: string; timezone: string; start_at: string; status: string };
 }

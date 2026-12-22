@@ -9,6 +9,20 @@ export interface CatalogItem {
   unit_cost?: string | null; unit: string; billing_unit: string; sku: string; availability: string;
   duration_minutes: number | null; variants: unknown[]; internal_notes?: string; media_assets: string[]; is_active: boolean;
 }
+export interface CatalogImportStatus {
+  job_id: string;
+  status: "PENDING" | "PROGRESS" | "SUCCESS" | "FAILURE";
+  phase?: "collecting" | "analyzing" | "registering";
+  pages_read?: number;
+  products_found?: number;
+  current?: number;
+  total?: number;
+  imported?: number;
+  updated?: number;
+  skipped?: number;
+  images?: number;
+  message?: string;
+}
 export interface PaymentMethod {
   id: string; name: string; kind: string; condition_label: string; percent_fee: string | null;
   fixed_fee: string | null; is_active: boolean;
@@ -51,6 +65,12 @@ export async function getCatalogItem(companyId: string, itemId: string) {
 }
 export async function saveCatalogItem(id: string, values: Record<string, unknown>, itemId?: string) {
   return (itemId ? await http.patch<CatalogItem>(path(id, `catalog/items/${itemId}/`), values) : await http.post<CatalogItem>(path(id, "catalog/items/"), values)).data;
+}
+export async function startCatalogImport(id: string, url: string) {
+  return (await http.post<{ job_id: string; status: "PENDING" }>(path(id, "catalog/imports/"), { url })).data;
+}
+export async function getCatalogImportStatus(id: string, jobId: string) {
+  return (await http.get<CatalogImportStatus>(path(id, `catalog/imports/${jobId}/`))).data;
 }
 export async function listPaymentMethods(id: string) { return (await http.get<PaymentMethod[]>(path(id, "payment-methods/"))).data; }
 export async function savePaymentMethod(id: string, values: Record<string, unknown>, methodId?: string) {

@@ -56,6 +56,10 @@ export interface Contact {
   name: string;
   phone: string;
   wa_id: string;
+  service_address?: string;
+  date_of_birth?: string | null;
+  birthday_marketing_consent_at?: string | null;
+  birthday_marketing_opted_out_at?: string | null;
   follow_up_consent_at?: string | null;
   follow_up_consent_source?: string;
   follow_up_opted_out_at?: string | null;

@@ -5,8 +5,9 @@ import { createContact, createMediaAssets, errorMessage, getCompany, getMediaAss
 import type { MediaAsset, Membership } from "./types";
 import {
   cancelSale, correctSaleAttribution, createCategory, createSale, downloadReport, getFinanceDashboard,
-  listCatalog, listCategories, listPaymentMethods, listSales, recordSalePayment,
+  getCatalogImportStatus, listCatalog, listCategories, listPaymentMethods, listSales, recordSalePayment,
   saveCatalogItem, savePaymentMethod, type CatalogItem, type Breakdown, type Sale,
+  startCatalogImport,
 } from "./commercialApi";
 import "./commercial.css";
 import "./commercial-media.css";
@@ -30,6 +31,8 @@ export function CatalogPage({ companyId }: Props) {
   const cache = useQueryClient();
   const [search, setSearch] = useState("");
   const [catalogImportUrl, setCatalogImportUrl] = useState("");
+  const [catalogImportJobId, setCatalogImportJobId] = useState("");
+  const [catalogImportStartError, setCatalogImportStartError] = useState("");
   const [form, setForm] = useState<Partial<CatalogItem> | null>(null);
   const [categoryName, setCategoryName] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -39,9 +42,29 @@ export function CatalogPage({ companyId }: Props) {
   const media = useQuery({ queryKey: ["commercial-media", companyId], queryFn: () => listMediaAssets(companyId, { page_size: 100 }) });
   const units = useQuery({ queryKey: ["commercial-units", companyId], queryFn: async () => (await http.get<{ results: Array<{ id: string; is_default: boolean }> }>(companyPath(companyId, "units/"))).data });
   const company = useQuery({ queryKey: ["company", companyId], queryFn: () => getCompany(companyId) });
+  const catalogImport = useQuery({
+    queryKey: ["catalog-import-status", companyId, catalogImportJobId],
+    queryFn: () => getCatalogImportStatus(companyId, catalogImportJobId),
+    enabled: !!catalogImportJobId,
+    refetchInterval: query => {
+      const status = query.state.data?.status;
+      return status === "SUCCESS" || status === "FAILURE" || query.state.status === "error" ? false : 1500;
+    },
+  });
+  const startCatalogImportMutation = useMutation({
+    mutationFn: () => startCatalogImport(companyId, catalogImportUrl.trim()),
+    onSuccess: result => { setCatalogImportJobId(result.job_id); setCatalogImportStartError(""); },
+    onError: error => setCatalogImportStartError(errorMessage(error)),
+  });
   const defaultUnitId = units.data?.results.find(unit => unit.is_default)?.id;
   const uploadUnitId = form?.business_unit_id || defaultUnitId;
-  const unitImages = media.data?.results.filter(asset => asset.file_type === "image" && asset.business_unit_id === uploadUnitId) || [];
+  const formProductName = form?.name?.trim().toLocaleLowerCase();
+  const linkedImageIds = form?.media_assets || [];
+  const unitImages = media.data?.results.filter(asset =>
+    asset.file_type === "image"
+    && asset.business_unit_id === uploadUnitId
+    && (linkedImageIds.includes(asset.id) || (!!formProductName && asset.product_service.trim().toLocaleLowerCase() === formProductName))
+  ) || [];
   const save = useMutation({ mutationFn: () => saveCatalogItem(companyId, {
     name: form?.name?.trim(), kind: form?.kind || "service", category: form?.category || null,
     description: form?.description || "", price_mode: form?.price_mode || "quote",
@@ -71,17 +94,38 @@ export function CatalogPage({ companyId }: Props) {
     },
     onSuccess: async assets => {
       setForm(current => current ? { ...current, media_assets: [...new Set([...(current.media_assets || []), ...assets.map(asset => asset.id)])] } : current);
-      setFeedback(`${assets.length} ${assets.length === 1 ? "foto adicionada" : "fotos adicionadas"} à biblioteca. Salve o item para concluir o vínculo.`);
+      setFeedback(`${assets.length} ${assets.length === 1 ? "foto adicionada" : "fotos adicionadas"} ao produto. Salve o item para concluir o vínculo.`);
       await cache.invalidateQueries({ queryKey: ["commercial-media", companyId] });
       await cache.invalidateQueries({ queryKey: ["media-assets", companyId] });
     },
     onError: e => setFeedback(errorMessage(e)),
     onSettled: () => setUploadingPhoto(false),
   });
+  useEffect(() => {
+    if (catalogImport.data?.status !== "SUCCESS") return;
+    void cache.invalidateQueries({ queryKey: ["commercial-catalog", companyId] });
+    void cache.invalidateQueries({ queryKey: ["commercial-categories", companyId] });
+    void cache.invalidateQueries({ queryKey: ["commercial-media", companyId] });
+    void cache.invalidateQueries({ queryKey: ["media-assets", companyId] });
+  }, [cache, catalogImport.data?.status, companyId]);
+  const importBusy = startCatalogImportMutation.isPending || catalogImport.data?.status === "PENDING" || catalogImport.data?.status === "PROGRESS";
+  const importProgressText = catalogImport.data?.status === "PENDING"
+    ? "Importação na fila. Preparando a coleta…"
+    : catalogImport.data?.status === "PROGRESS" && catalogImport.data.phase === "collecting"
+      ? `Coletando páginas: ${catalogImport.data.pages_read || 0} lidas · ${catalogImport.data.products_found || 0} produto(s) encontrado(s).`
+      : catalogImport.data?.status === "PROGRESS" && catalogImport.data.phase === "analyzing"
+        ? `Analisando produtos com a IA: ${catalogImport.data.current || 0}/${catalogImport.data.total || 0}.`
+        : catalogImport.data?.status === "PROGRESS" && catalogImport.data.phase === "registering"
+          ? `Cadastrando produtos: ${catalogImport.data.current || 0}/${catalogImport.data.total || 0}.`
+          : catalogImport.data?.status === "SUCCESS"
+            ? `Importação concluída: ${catalogImport.data.imported || 0} novo(s), ${catalogImport.data.updated || 0} atualizado(s), ${catalogImport.data.skipped || 0} ignorado(s), ${catalogImport.data.images || 0} imagem(ns).`
+            : catalogImport.data?.status === "FAILURE"
+              ? catalogImport.data.message || "A importação falhou. Tente outro link ou cadastre os itens manualmente."
+              : "";
   return <div className="page-stack commercial-page">
     <div className="commercial-heading"><div><small>GESTÃO COMERCIAL</small><h1>Catálogo</h1><p>Cadastre produtos e serviços sem exigir estoque ou custos.</p></div><button className="button button-primary" onClick={() => { setFeedback(""); setForm({ kind: company.data?.business_profile === "products" ? "product" : "service", price_mode: "quote", is_active: true, unit: "unidade" }); }}>Novo item</button></div>
     <CatalogShare companyId={companyId} />
-    <Section title="Importar catálogo"><div className="commercial-import-catalog"><Field label="Link da loja"><input type="url" inputMode="url" autoComplete="url" placeholder="https://sua-loja.com.br/produtos" value={catalogImportUrl} onChange={event => setCatalogImportUrl(event.target.value)} /></Field><p>Informe o link público da loja para tentarmos importar os produtos, preços e imagens. Se o site não permitir a leitura ou os dados não estiverem claros, será necessário cadastrar os itens manualmente.</p></div></Section>
+    <Section title="Importar catálogo"><div className="commercial-import-catalog"><Field label="Link da loja"><input type="url" inputMode="url" autoComplete="url" placeholder="https://sua-loja.com.br/produtos" value={catalogImportUrl} onChange={event => setCatalogImportUrl(event.target.value)} /></Field><div className="commercial-inline"><button type="button" className="button button-primary" disabled={!catalogImportUrl.trim() || importBusy} onClick={() => { setFeedback(""); setCatalogImportStartError(""); setCatalogImportJobId(""); startCatalogImportMutation.mutate(); }}>{startCatalogImportMutation.isPending ? "Iniciando…" : importBusy ? "Importando…" : "Buscar catálogo"}</button></div><p>Informe o link público da loja para importar produtos, preços e imagens. Se o site não permitir a leitura ou os dados não estiverem claros, será necessário cadastrar os itens manualmente.</p>{catalogImportStartError && <p className="commercial-error" role="alert">{catalogImportStartError}</p>}{catalogImport.isError && <p className="commercial-error" role="alert">{errorMessage(catalogImport.error)}</p>}{importProgressText && <p className="commercial-note" role="status" aria-live="polite">{importProgressText}</p>}</div></Section>
     <Section title="Categorias"><div className="commercial-inline"><input aria-label="Nova categoria" placeholder="Nome da categoria" value={categoryName} onChange={e => setCategoryName(e.target.value)} /><button className="button button-secondary" disabled={!categoryName.trim() || addCategory.isPending} onClick={() => addCategory.mutate()}>Adicionar</button></div><div className="commercial-tags">{categories.data?.map(c => <span key={c.id}>{c.name}</span>)}</div></Section>
     <Section title="Itens"><div className="commercial-inline"><input aria-label="Buscar catálogo" placeholder="Buscar produto ou serviço" value={search} onChange={e => setSearch(e.target.value)} /></div>{items.isError && wrap(items.error)}{items.isLoading && <p>Carregando catálogo…</p>}{items.data && <div className="commercial-table-wrap"><table className="commercial-table"><thead><tr><th>Item</th><th>Tipo</th><th>Preço público</th><th>Status</th><th></th></tr></thead><tbody>{items.data.results.map(item => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.description}</small></td><td>{kindLabel[item.kind]}</td><td>{item.price_mode === "quote" ? "Sob orçamento" : `${item.price_mode === "from" ? "A partir de " : ""}${money(item.promotional_price || item.sale_price)}`}</td><td>{item.is_active ? "Ativo" : "Inativo"}</td><td><div className="store-buttons"><CatalogShare companyId={companyId} item={item} /><button className="button button-secondary button-small" onClick={() => { setFeedback(""); setForm(item); }}>Editar</button></div></td></tr>)}</tbody></table>{!items.data.results.length && <p className="commercial-empty">Nenhum item encontrado. Cadastre o primeiro para apresentar sua oferta à IA.</p>}</div>}</Section>
     {form && <div className="commercial-overlay" role="presentation"><form className="commercial-dialog" onSubmit={e => { e.preventDefault(); setFeedback(""); save.mutate(); }}><div className="commercial-dialog-head"><h2>{form.id ? "Editar item" : "Novo item"}</h2><button type="button" aria-label="Fechar" onClick={() => setForm(null)}>×</button></div><div className="commercial-form-grid">
@@ -109,7 +153,7 @@ export function CatalogPage({ companyId }: Props) {
           <CatalogMediaPreview asset={asset} />
           <span><strong>{asset.name}</strong><small>{asset.status === "ready" ? "Pronta" : asset.status === "failed" ? "Falhou" : "Processando"}{asset.allow_ai_send ? " · IA pode enviar" : " · envio manual"}</small></span>
         </label>)}</div>
-        {!media.isPending && uploadUnitId && !unitImages.length && <small>Nenhuma foto cadastrada ainda. Adicione uma aqui ou envie pela biblioteca de mídias.</small>}
+        {!media.isPending && uploadUnitId && !unitImages.length && <small>Nenhuma foto vinculada a este produto. Adicione uma pelo botão acima.</small>}
       </div>
       <Field label="Observações internas"><textarea value={form.internal_notes || ""} onChange={e => setForm({ ...form, internal_notes: e.target.value })} /></Field>
       <Field label="Situação"><select value={form.is_active === false ? "inactive" : "active"} onChange={e => setForm({ ...form, is_active: e.target.value === "active" })}><option value="active">Ativo</option><option value="inactive">Inativo</option></select></Field>
